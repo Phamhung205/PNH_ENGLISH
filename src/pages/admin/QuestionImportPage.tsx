@@ -11,6 +11,7 @@ import {
   Select,
 } from '@/components/ui';
 import type { UploadedFileMeta } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import {
@@ -28,8 +29,6 @@ import type {
   QuestionStatus,
   QuestionType,
 } from '@/types';
-
-const ADMIN_NAME = 'Lê Thảo Vy';
 
 const FORMAT_OPTIONS = [
   { value: 'csv', label: 'CSV (.csv)' },
@@ -83,6 +82,11 @@ const SAMPLE_TEMPLATES: Array<{ type: QuestionType; content: string; explanation
 export function QuestionImportPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorId = currentAdmin?.id ?? '';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { items: questions, create: createQuestion } = useCollection(questionRepository);
   const { create: createJob } = useCollection(aiJobRepository);
   const { items: books } = useCollection(bookRepository);
@@ -119,7 +123,7 @@ export function QuestionImportPage() {
         status: useAi ? 'queued' : 'completed',
         inputName: files[0].name,
         progress: useAi ? 0 : 100,
-        submittedBy: ADMIN_NAME,
+        submittedBy: actorName,
         submittedAt: now,
         completedAt: useAi ? undefined : now,
         resultSummary: useAi
@@ -147,8 +151,8 @@ export function QuestionImportPage() {
           tags: template.tags,
           sourcePage: files[0].name,
           status: initStatus,
-          createdBy: 'adm-01',
-          createdByName: ADMIN_NAME,
+          createdBy: actorId,
+          createdByName: actorName,
           updatedAt: now,
           version: 1,
           versions: [
@@ -156,7 +160,7 @@ export function QuestionImportPage() {
               version: 1,
               status: initStatus,
               updatedAt: now,
-              updatedBy: ADMIN_NAME,
+              updatedBy: actorName,
               note: `Import từ ${files[0].name}`,
             },
           ],
@@ -168,8 +172,8 @@ export function QuestionImportPage() {
       }
 
       pushAuditLog({
-        actor: ADMIN_NAME,
-        actorRole: 'ADMIN',
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'import',
         entity: 'Câu hỏi',
         entityId: files[0].name,

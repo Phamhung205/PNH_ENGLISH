@@ -12,12 +12,11 @@ import {
   Tabs,
 } from '@/components/ui';
 import type { TableColumn } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { essayRepository } from '@/repositories';
 import { WRITING_STATUS_LABELS } from '@/types';
 import type { WritingStatus, Essay } from '@/types';
-
-const CURRENT_STUDENT_ID = 'stu-01';
 
 const STATUS_VARIANT: Record<WritingStatus, 'default' | 'primary' | 'success' | 'warning' | 'cyan'> = {
   draft: 'default',
@@ -40,15 +39,17 @@ function formatDate(iso?: string): string {
 
 export function WritingHistoryPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const studentId = user?.id ?? '';
   const { items, isLoading, error, reload } = useCollection(essayRepository);
   const [tab, setTab] = useState<'all' | WritingStatus>('all');
 
   const mine = useMemo(
     () =>
       items
-        .filter((essay) => essay.studentId === CURRENT_STUDENT_ID)
+        .filter((essay) => essay.studentId === studentId)
         .sort((a, b) => (b.lastSavedAt > a.lastSavedAt ? 1 : -1)),
-    [items]
+    [items, studentId]
   );
 
   const statusCounts = useMemo(() => {

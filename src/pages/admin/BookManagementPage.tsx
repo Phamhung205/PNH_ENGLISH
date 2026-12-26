@@ -121,6 +121,9 @@ function BookCover({ book }: { book: Book }) {
 
 export function BookManagementPage() {
   const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { showToast } = useToast();
 
   const books = useCollection(bookRepository);
@@ -227,8 +230,8 @@ export function BookManagementPage() {
           updatedAt: nowIso,
         });
         pushAuditLog({
-          actor: currentAdmin.name,
-          actorRole,
+          actor: actorName,
+          actorRole: actorRoleLabel,
           action: 'update',
           entity: 'Giáo trình',
           entityId: editingBook.id,
@@ -251,8 +254,8 @@ export function BookManagementPage() {
         };
         await books.create(newBook);
         pushAuditLog({
-          actor: currentAdmin.name,
-          actorRole,
+          actor: actorName,
+          actorRole: actorRoleLabel,
           action: 'create',
           entity: 'Giáo trình',
           entityId: newBook.id,
@@ -270,8 +273,8 @@ export function BookManagementPage() {
     const nextArchived = !book.archived;
     await books.update(book.id, { archived: nextArchived, updatedAt: new Date().toISOString() });
     pushAuditLog({
-      actor: currentAdmin.name,
-      actorRole,
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'Giáo trình',
       entityId: book.id,
@@ -323,8 +326,8 @@ export function BookManagementPage() {
         description: chapterForm.description.trim(),
       });
       pushAuditLog({
-        actor: currentAdmin.name,
-        actorRole,
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'update',
         entity: 'Chương',
         entityId: chapterForm.id,
@@ -341,8 +344,8 @@ export function BookManagementPage() {
       };
       await chapters.create(newChapter);
       pushAuditLog({
-        actor: currentAdmin.name,
-        actorRole,
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'create',
         entity: 'Chương',
         entityId: newChapter.id,
@@ -409,8 +412,8 @@ export function BookManagementPage() {
         objectives,
       });
       pushAuditLog({
-        actor: currentAdmin.name,
-        actorRole,
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'update',
         entity: 'Unit',
         entityId: unitForm.id,
@@ -432,8 +435,8 @@ export function BookManagementPage() {
       };
       await units.create(newUnit);
       pushAuditLog({
-        actor: currentAdmin.name,
-        actorRole,
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'create',
         entity: 'Unit',
         entityId: newUnit.id,
@@ -456,8 +459,8 @@ export function BookManagementPage() {
       await Promise.all(relatedUnits.map((unit) => units.remove(unit.id)));
       if (contentBook?.id === target.id) setContentBook(null);
       pushAuditLog({
-        actor: currentAdmin.name,
-        actorRole,
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'delete',
         entity: 'Giáo trình',
         entityId: target.id,
@@ -469,8 +472,8 @@ export function BookManagementPage() {
       await chapters.remove(target.id);
       await Promise.all(relatedUnits.map((unit) => units.remove(unit.id)));
       pushAuditLog({
-        actor: currentAdmin.name,
-        actorRole,
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'delete',
         entity: 'Chương',
         entityId: target.id,
@@ -480,8 +483,8 @@ export function BookManagementPage() {
     } else {
       await units.remove(target.id);
       pushAuditLog({
-        actor: currentAdmin.name,
-        actorRole,
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'delete',
         entity: 'Unit',
         entityId: target.id,

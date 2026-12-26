@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Bell, Check, CheckCheck, Info, TriangleAlert } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/common';
-import { Badge, Button, Card, EmptyState, Tabs } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, Tabs } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/useToast';
 import { cn } from '@/utils/cn';
@@ -18,7 +18,13 @@ const TYPE_META: Record<
 };
 
 export function NotificationsPage() {
-  const { notifications, markNotificationRead, markAllNotificationsRead } = useAuth();
+  const {
+    notifications,
+    notificationsStatus,
+    reloadNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+  } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'all' | 'unread'>('all');
@@ -67,10 +73,22 @@ export function NotificationsPage() {
         variant="underline"
       />
 
-      {filtered.length === 0 ? (
+      {notificationsStatus === 'error' ? (
+        <ErrorState
+          title="Không thể tải thông báo"
+          description="Kết nối tới máy chủ bị gián đoạn. Vui lòng thử lại sau."
+          onRetry={() => void reloadNotifications()}
+        />
+      ) : notificationsStatus === 'loading' && notifications.length === 0 ? (
         <EmptyState
           icon={<Bell className="h-6 w-6" />}
-          title="Không có thông báo"
+          title="Đang tải thông báo"
+          description="Thông báo của bạn đang được tải từ hệ thống."
+        />
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={<Bell className="h-6 w-6" />}
+          title="Chưa có thông báo"
           description={
             tab === 'unread'
               ? 'Bạn đã đọc hết thông báo. Hãy quay lại sau khi có cập nhật mới.'

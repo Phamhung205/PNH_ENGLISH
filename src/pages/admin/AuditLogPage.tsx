@@ -29,12 +29,12 @@ import {
   TableSkeleton,
 } from '@/components/ui';
 import type { BadgeVariant, TableColumn } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import { auditRepository, pushAuditLog } from '@/repositories';
 import { AUDIT_ACTION_LABELS, type AuditAction, type AuditLogEntry } from '@/types';
 
-const ADMIN_NAME = 'Lê Thảo Vy';
 const PAGE_SIZE = 8;
 const KEEP_ON_PRUNE = 50;
 
@@ -65,6 +65,10 @@ const ACTION_OPTIONS = (Object.keys(AUDIT_ACTION_LABELS) as AuditAction[]).map((
 
 export function AuditLogPage() {
   const { showToast } = useToast();
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { items, isLoading, error, reload } = useCollection(auditRepository, {
     sort: (a, b) => b.timestampIso.localeCompare(a.timestampIso),
   });
@@ -118,14 +122,15 @@ export function AuditLogPage() {
   };
 
   const handlePrune = async () => {
-    const kept = [...items]
-      .sort((a, b) => b.timestampIso.localeCompare(a.timestampIso))
-      .slice(0, KEEP_ON_PRUNE);
-    const removed = items.length - kept.length;
-    auditRepository.saveAll(kept);
+    const sorted = [...items].sort((a, b) => b.timestampIso.localeCompare(a.timestampIso));
+    const kept = sorted.slice(0, KEEP_ON_PRUNE);
+    const keptIds = new Set(kept.map((entry) => entry.id));
+    const toRemove = items.filter((entry) => !keptIds.has(entry.id));
+    const removed = toRemove.length;
+    await Promise.all(toRemove.map((entry) => auditRepository.remove(entry.id)));
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'delete',
       entity: 'Nhật ký',
       entityId: 'audit-prune',

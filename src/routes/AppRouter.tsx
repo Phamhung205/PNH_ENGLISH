@@ -1,7 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { MainLayout } from '@/layouts/MainLayout';
-import { RequireRole, RootRedirect } from '@/routes/guards';
+import { LoginPage } from '@/pages/LoginPage';
+import { RequireAuth, RequireRole, RootRedirect } from '@/routes/guards';
 
 // Existing / shared
 import { DashboardDemoPage } from '@/pages/DashboardDemoPage';
@@ -77,7 +78,16 @@ export function AppRouter() {
   return (
     <ErrorBoundary>
       <Routes>
-        <Route element={<MainLayout />}>
+        {/* Public auth page — no sidebar/header, real backend login only. */}
+        <Route path="/login" element={<LoginPage />} />
+
+        <Route
+          element={
+            <RequireAuth>
+              <MainLayout />
+            </RequireAuth>
+          }
+        >
           <Route path="/" element={<RootRedirect />} />
           <Route path="/unauthorized" element={<UnauthorizedPage />} />
           <Route path="/design-system" element={<DashboardDemoPage />} />

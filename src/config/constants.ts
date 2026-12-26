@@ -10,7 +10,6 @@ export const APP_BRAND = {
 export const STORAGE_KEYS = {
   theme: 'english_hub_theme',
   sidebarCollapsed: 'english_hub_sidebar_collapsed',
-  activeRole: 'english_hub_demo_role',
   activeClassId: 'english_hub_active_class_id',
 } as const;
 

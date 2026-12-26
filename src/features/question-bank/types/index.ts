@@ -55,9 +55,9 @@ export type A2Part = ReadingPart | WritingPart | ListeningPart;
 export type MediaKind = 'image' | 'audio';
 
 /**
- * Tham chiếu media (ảnh/audio). Trong giai đoạn Frontend mock, `url` có thể là
- * data URL (ảnh nhỏ), object URL (audio, chỉ sống trong phiên) hoặc URL từ xa
- * (dữ liệu seed). Backend sẽ thay `url` bằng StorageKey thật.
+ * Tham chiếu media (ảnh/audio). `url` có thể là data URL (ảnh nhỏ), object URL
+ * (audio, chỉ sống trong phiên) hoặc URL từ xa. Backend sẽ thay `url` bằng
+ * StorageKey/URL lưu trữ thật khi tích hợp.
  */
 export interface MediaRef {
   id: string;

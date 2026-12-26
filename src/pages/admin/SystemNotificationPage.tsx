@@ -23,6 +23,7 @@ import {
   TableSkeleton,
 } from '@/components/ui';
 import type { BadgeVariant, TableColumn } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import {
@@ -33,8 +34,6 @@ import {
   userRepository,
 } from '@/repositories';
 import type { SystemNotification } from '@/types';
-
-const ADMIN_NAME = 'Lê Thảo Vy';
 
 type Audience = SystemNotification['audience'];
 type NotificationStatus = SystemNotification['status'];
@@ -81,6 +80,10 @@ function formatDate(iso: string): string {
 
 export function SystemNotificationPage() {
   const { showToast } = useToast();
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { items, isLoading, error, reload, create, update, remove } = useCollection(systemNotificationRepository, {
     sort: (a, b) => b.sentAt.localeCompare(a.sentAt),
   });
@@ -182,8 +185,8 @@ export function SystemNotificationPage() {
     if (editTarget) {
       await update(editTarget.id, payload);
       pushAuditLog({
-        actor: ADMIN_NAME,
-        actorRole: 'ADMIN',
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'update',
         entity: 'Thông báo',
         entityId: editTarget.id,
@@ -194,8 +197,8 @@ export function SystemNotificationPage() {
       const id = uid('sysn');
       await create({ id, ...payload });
       pushAuditLog({
-        actor: ADMIN_NAME,
-        actorRole: 'ADMIN',
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'create',
         entity: 'Thông báo',
         entityId: id,
@@ -211,8 +214,8 @@ export function SystemNotificationPage() {
     const recipientsCount = computeRecipients(notification.audience, notification.classId ?? '');
     await update(notification.id, { status: 'sent', sentAt: now, recipientsCount: Math.max(recipientsCount, 0) });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'Thông báo',
       entityId: notification.id,
@@ -226,8 +229,8 @@ export function SystemNotificationPage() {
     const notification = pendingDelete;
     await remove(notification.id);
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'delete',
       entity: 'Thông báo',
       entityId: notification.id,

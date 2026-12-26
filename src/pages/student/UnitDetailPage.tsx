@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -21,22 +21,27 @@ import {
   ErrorState,
   Table,
 } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import {
-  getUnitContentMap,
   pushAuditLog,
   questionRepository,
   quizRepository,
   unitRepository,
 } from '@/repositories';
-import { readValue, writeValue } from '@/repositories/mockStore';
+import { unitService } from '@/services/contentService';
+import { learningProgressService } from '@/services/progressService';
+import { describeApiError } from '@/services/apiClient';
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from '@/types';
-import type { Difficulty, Question, UnitVocabItem } from '@/types';
+import type {
+  BookLearningState,
+  Difficulty,
+  Question,
+  UnitContent,
+  UnitVocabItem,
+} from '@/types';
 import { cn } from '@/utils/cn';
-
-const UNIT_PROGRESS_KEY = 'student_unit_progress';
-const CURRENT_STUDENT_NAME = 'Nguyễn Minh Anh';
 
 function difficultyVariant(difficulty: Difficulty): 'success' | 'warning' | 'danger' {
   if (difficulty === 'Easy') return 'success';
@@ -141,22 +146,98 @@ export function UnitDetailPage() {
   const { bookId, unitId } = useParams<{ bookId: string; unitId: string }>();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user } = useAuth();
 
   const units = useCollection(unitRepository);
   const questions = useCollection(questionRepository);
   const quizzes = useCollection(quizRepository);
 
-  const [completedUnitIds, setCompletedUnitIds] = useState<string[]>(() =>
-    readValue<string[]>(UNIT_PROGRESS_KEY, [])
-  );
+  const [bookState, setBookState] = useState<BookLearningState | null>(null);
+  const [stateLoading, setStateLoading] = useState(true);
+  const [stateError, setStateError] = useState<string | null>(null);
+  const [stateReloadKey, setStateReloadKey] = useState(0);
 
-  const isLoading = units.isLoading || questions.isLoading || quizzes.isLoading;
-  const error = units.error ?? questions.error ?? quizzes.error;
+  const [content, setContent] = useState<UnitContent | null>(null);
+  const [contentLoading, setContentLoading] = useState(true);
+  const [contentError, setContentError] = useState<string | null>(null);
+  const [contentReloadKey, setContentReloadKey] = useState(0);
+  const [savingProgress, setSavingProgress] = useState(false);
+
+  useEffect(() => {
+    if (!bookId) {
+      setBookState(null);
+      setStateLoading(false);
+      return;
+    }
+    let alive = true;
+    setStateLoading(true);
+    setStateError(null);
+    learningProgressService
+      .getBookState(bookId)
+      .then((result) => {
+        if (!alive) return;
+        setBookState(result);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setBookState(null);
+        setStateError(describeApiError(err));
+      })
+      .finally(() => {
+        if (alive) setStateLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [bookId, stateReloadKey]);
+
+  useEffect(() => {
+    if (!unitId) {
+      setContent(null);
+      setContentLoading(false);
+      return;
+    }
+    let alive = true;
+    setContentLoading(true);
+    setContentError(null);
+    unitService
+      .getContent(unitId)
+      .then((result) => {
+        if (!alive) return;
+        setContent(result ?? null);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setContent(null);
+        setContentError(describeApiError(err));
+      })
+      .finally(() => {
+        if (alive) setContentLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [unitId, contentReloadKey]);
+
+  const isLoading =
+    units.isLoading ||
+    questions.isLoading ||
+    quizzes.isLoading ||
+    stateLoading ||
+    contentLoading;
+  const error =
+    units.error ??
+    questions.error ??
+    quizzes.error ??
+    stateError ??
+    contentError;
 
   const handleRetry = () => {
     void units.reload();
     void questions.reload();
     void quizzes.reload();
+    setStateReloadKey((key) => key + 1);
+    setContentReloadKey((key) => key + 1);
   };
 
   const unit = useMemo(
@@ -164,7 +245,15 @@ export function UnitDetailPage() {
     [units.items, unitId]
   );
 
-  const content = useMemo(() => (unitId ? getUnitContentMap()[unitId] ?? null : null), [unitId]);
+  const bookUnits = useMemo(
+    () => units.items.filter((item) => item.bookId === bookId),
+    [units.items, bookId]
+  );
+
+  const completedUnitIds = useMemo(
+    () => bookState?.completedUnitIds ?? [],
+    [bookState]
+  );
 
   const unitQuestions = useMemo(
     () => questions.items.filter((question) => question.unitId === unitId),
@@ -179,24 +268,54 @@ export function UnitDetailPage() {
 
   const isCompleted = Boolean(unitId && completedUnitIds.includes(unitId));
 
-  const markComplete = () => {
-    if (!unit || isCompleted) return;
-    const next = [...completedUnitIds, unit.id];
-    writeValue(UNIT_PROGRESS_KEY, next);
-    setCompletedUnitIds(next);
-    pushAuditLog({
-      actor: CURRENT_STUDENT_NAME,
-      actorRole: 'STUDENT',
-      action: 'update',
-      entity: 'unit',
-      entityId: unit.id,
-      summary: `Đánh dấu hoàn thành Unit "${unit.title}"`,
-    });
-    showToast({
-      variant: 'success',
-      title: 'Đã đánh dấu Unit hoàn thành',
-      description: unit.title,
-    });
+  const contentIsEmpty = Boolean(
+    !content ||
+      (content.objectives.length === 0 &&
+      content.sections.length === 0 &&
+      content.vocabulary.length === 0 &&
+      content.grammar.length === 0 &&
+      !content.reading)
+  );
+
+  const markComplete = async () => {
+    if (!unit || !bookId || isCompleted || savingProgress) return;
+    const nextIds = [...completedUnitIds, unit.id];
+    const doneCount = bookUnits.filter((item) => nextIds.includes(item.id)).length;
+    const progressPercent =
+      bookUnits.length > 0 ? Math.round((doneCount / bookUnits.length) * 100) : 0;
+    const nextState: BookLearningState = {
+      bookId,
+      completedUnitIds: nextIds,
+      currentUnitId: unit.id,
+      progressPercent,
+      lastAccessedIso: new Date().toISOString(),
+    };
+    setSavingProgress(true);
+    try {
+      const saved = await learningProgressService.saveBookState(nextState);
+      setBookState(saved);
+      pushAuditLog({
+        actor: user?.name ?? 'Người dùng',
+        actorRole: 'STUDENT',
+        action: 'update',
+        entity: 'unit',
+        entityId: unit.id,
+        summary: `Đánh dấu hoàn thành Unit "${unit.title}"`,
+      });
+      showToast({
+        variant: 'success',
+        title: 'Đã đánh dấu Unit hoàn thành',
+        description: unit.title,
+      });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Không thể lưu tiến độ',
+        description: describeApiError(err),
+      });
+    } finally {
+      setSavingProgress(false);
+    }
   };
 
   return (
@@ -232,8 +351,8 @@ export function UnitDetailPage() {
               variant={isCompleted ? 'outline' : 'primary'}
               size="sm"
               leftIcon={<CheckCircle2 className="h-4 w-4" />}
-              disabled={isCompleted}
-              onClick={markComplete}
+              disabled={isCompleted || savingProgress}
+              onClick={() => void markComplete()}
             >
               {isCompleted ? 'Đã hoàn thành' : 'Đánh dấu hoàn thành'}
             </Button>
@@ -308,6 +427,14 @@ export function UnitDetailPage() {
             />
           </div>
 
+          {contentIsEmpty ? (
+            <EmptyState
+              icon={<BookOpen className="h-6 w-6" />}
+              title="Chưa có nội dung bài học"
+              description="Unit này chưa có nội dung học tập. Vui lòng quay lại sau."
+            />
+          ) : (
+            <>
           <Card padding="lg">
             <SectionHeader
               as="h3"
@@ -408,6 +535,8 @@ export function UnitDetailPage() {
               </p>
             </Card>
           )}
+            </>
+          )}
 
           <div className="space-y-4">
             <SectionHeader
@@ -453,14 +582,14 @@ export function UnitDetailPage() {
                 {isCompleted ? 'Bạn đã hoàn thành Unit này' : 'Hoàn thành Unit để theo dõi tiến độ'}
               </h3>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                Tiến độ học tập được lưu cục bộ trên trình duyệt và hiển thị trong thư viện giáo trình.
+                Tiến độ học tập được lưu trên máy chủ và hiển thị trong thư viện giáo trình.
               </p>
             </div>
             <Button
               variant={isCompleted ? 'outline' : 'primary'}
               leftIcon={<CheckCircle2 className="h-4 w-4" />}
-              disabled={isCompleted}
-              onClick={markComplete}
+              disabled={isCompleted || savingProgress}
+              onClick={() => void markComplete()}
             >
               {isCompleted ? 'Đã hoàn thành' : 'Đánh dấu Unit đã hoàn thành'}
             </Button>

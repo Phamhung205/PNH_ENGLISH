@@ -32,15 +32,7 @@ function prependActivity(
 }
 
 export const dashboardService = {
-  async getStudentDashboard(
-    classId: string,
-    options?: { simulateError?: boolean }
-  ): Promise<StudentDashboardDto> {
-    if (options?.simulateError) {
-      throw new Error(
-        'Mô phỏng lỗi kết nối dữ liệu (ERR_MOCK_NETWORK). Nhấn Thử lại để khôi phục.'
-      );
-    }
+  async getStudentDashboard(classId: string): Promise<StudentDashboardDto> {
     return dashboardRepository.fetchStudentDashboard(classId);
   },
 

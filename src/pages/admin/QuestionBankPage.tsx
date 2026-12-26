@@ -28,6 +28,7 @@ import {
   Tabs,
 } from '@/components/ui';
 import type { BadgeVariant, TableColumn } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import { pushAuditLog, questionRepository, uid } from '@/repositories';
@@ -40,8 +41,6 @@ import {
   type QuestionType,
 } from '@/types';
 
-const ADMIN_ID = 'adm-01';
-const ADMIN_NAME = 'Lê Thảo Vy';
 const PAGE_SIZE = 8;
 
 const STATUS_META: Record<QuestionStatus, { label: string; variant: BadgeVariant }> = {
@@ -87,6 +86,11 @@ interface ReviewTarget {
 export function QuestionBankPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorId = currentAdmin?.id ?? '';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { items, isLoading, error, reload, update } = useCollection(questionRepository, {
     sort: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
   });
@@ -163,8 +167,8 @@ export function QuestionBankPage() {
     try {
       await update(question.id, {
         status: decision,
-        reviewerId: ADMIN_ID,
-        reviewerName: ADMIN_NAME,
+        reviewerId: actorId,
+        reviewerName: actorName,
         reviewReason: reason,
         reviewedAt: now,
         updatedAt: now,
@@ -175,7 +179,7 @@ export function QuestionBankPage() {
             version: nextVersion,
             status: decision,
             updatedAt: now,
-            updatedBy: ADMIN_NAME,
+            updatedBy: actorName,
             note: mode === 'approve' ? 'Duyệt đưa vào ngân hàng câu hỏi' : 'Từ chối câu hỏi',
           },
         ],
@@ -183,8 +187,8 @@ export function QuestionBankPage() {
           ...question.reviewHistory,
           {
             id: uid('rev'),
-            reviewerId: ADMIN_ID,
-            reviewerName: ADMIN_NAME,
+            reviewerId: actorId,
+            reviewerName: actorName,
             decision: mode === 'approve' ? 'Approved' : 'Rejected',
             reason,
             reviewedAt: now,
@@ -192,8 +196,8 @@ export function QuestionBankPage() {
         ],
       });
       pushAuditLog({
-        actor: ADMIN_NAME,
-        actorRole: 'ADMIN',
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: mode === 'approve' ? 'approve' : 'reject',
         entity: 'Câu hỏi',
         entityId: question.id,
@@ -217,8 +221,8 @@ export function QuestionBankPage() {
     const now = new Date().toISOString();
     await update(question.id, { status: 'Archived', updatedAt: now });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'Câu hỏi',
       entityId: question.id,
@@ -232,8 +236,8 @@ export function QuestionBankPage() {
     const question = pendingDelete;
     await update(question.id, { deleted: true });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'delete',
       entity: 'Câu hỏi',
       entityId: question.id,

@@ -69,6 +69,11 @@ export function NotificationMenu() {
       }
     >
       <div className="max-h-72 overflow-y-auto py-1 space-y-1 eh-scrollbar">
+        {notifications.length === 0 && (
+          <p className="px-3 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            Chưa có thông báo nào.
+          </p>
+        )}
         {notifications.map((item) => (
           <button
             key={item.id}

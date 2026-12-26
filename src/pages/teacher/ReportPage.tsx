@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart3, CheckCircle2, Download, FileText, ListChecks, Target } from 'lucide-react';
 import { PageHeader, SectionHeader, StatTile } from '@/components/common';
 import { BarChart, LineChart } from '@/components/charts';
@@ -20,9 +20,11 @@ import {
 import type { TableColumn } from '@/components/ui';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
-import { MOCK_PROGRESS_MONTHLY, MOCK_PROGRESS_WEEKLY } from '@/mock/learning';
-import { getStudentsOfClass } from '@/mock/people';
+import { describeApiError } from '@/services/apiClient';
+import { progressService } from '@/services/progressService';
+import { classService } from '@/services/userService';
 import { attemptRepository, classRepository, essayRepository } from '@/repositories';
+import type { ManagedUser, ProgressChartPoint } from '@/types';
 
 type Period = 'weekly' | 'monthly';
 
@@ -68,7 +70,59 @@ export function ReportPage() {
     [classes.items, classId]
   );
 
-  const students = useMemo(() => (activeClass ? getStudentsOfClass(activeClass.id) : []), [activeClass]);
+  const [students, setStudents] = useState<ManagedUser[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [studentsError, setStudentsError] = useState<string | null>(null);
+
+  const [chartPoints, setChartPoints] = useState<ProgressChartPoint[]>([]);
+  const [chartLoading, setChartLoading] = useState(false);
+  const [chartError, setChartError] = useState<string | null>(null);
+
+  const loadStudents = useCallback(async () => {
+    if (!classId) {
+      setStudents([]);
+      setStudentsLoading(false);
+      setStudentsError(null);
+      return;
+    }
+    setStudentsLoading(true);
+    setStudentsError(null);
+    try {
+      setStudents(await classService.listStudents(classId));
+    } catch (err) {
+      setStudentsError(describeApiError(err));
+      setStudents([]);
+    } finally {
+      setStudentsLoading(false);
+    }
+  }, [classId]);
+
+  useEffect(() => {
+    void loadStudents();
+  }, [loadStudents]);
+
+  const loadChart = useCallback(async () => {
+    if (!classId) {
+      setChartPoints([]);
+      setChartLoading(false);
+      setChartError(null);
+      return;
+    }
+    setChartLoading(true);
+    setChartError(null);
+    try {
+      setChartPoints(await progressService.getChart(period, { classId }));
+    } catch (err) {
+      setChartError(describeApiError(err));
+      setChartPoints([]);
+    } finally {
+      setChartLoading(false);
+    }
+  }, [classId, period]);
+
+  useEffect(() => {
+    void loadChart();
+  }, [loadChart]);
 
   const classAttempts = useMemo(
     () => attempts.items.filter((item) => item.classId === classId),
@@ -126,20 +180,20 @@ export function ReportPage() {
 
   const trendData = useMemo<ChartPoint[]>(
     () =>
-      (period === 'weekly' ? MOCK_PROGRESS_WEEKLY : MOCK_PROGRESS_MONTHLY).map((point) => ({
+      chartPoints.map((point) => ({
         label: point.label,
         quiz: point.quiz,
         writing: point.writing,
         vocabulary: point.vocabulary,
       })),
-    [period]
+    [chartPoints]
   );
 
   const handleExport = () => {
     showToast({
-      variant: 'success',
-      title: 'Đã tạo báo cáo',
-      description: `Báo cáo lớp ${activeClass?.code ?? ''} đang được chuẩn bị (bản demo).`,
+      variant: 'info',
+      title: 'Tính năng sắp ra mắt',
+      description: `Xuất báo cáo cho lớp ${activeClass?.code ?? ''} sẽ khả dụng khi backend hoàn tất.`,
     });
   };
 
@@ -197,8 +251,17 @@ export function ReportPage() {
     },
   ];
 
-  const isLoading = classes.isLoading || attempts.isLoading || essays.isLoading;
-  const error = classes.error || attempts.error || essays.error;
+  const isLoading =
+    classes.isLoading || attempts.isLoading || essays.isLoading || studentsLoading;
+  const error = classes.error || attempts.error || essays.error || studentsError;
+
+  const reloadAll = () => {
+    void classes.reload();
+    void attempts.reload();
+    void essays.reload();
+    void loadStudents();
+    void loadChart();
+  };
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -239,11 +302,7 @@ export function ReportPage() {
           title="Không thể tải dữ liệu báo cáo"
           description={error}
           errorCode="REPORT_PAGE_ERROR"
-          onRetry={() => {
-            void classes.reload();
-            void attempts.reload();
-            void essays.reload();
-          }}
+          onRetry={reloadAll}
         />
       ) : !activeClass ? (
         <EmptyState
@@ -320,7 +379,23 @@ export function ReportPage() {
                 <SectionHeader as="h3" eyebrow="Xu hướng" title="Tiến bộ theo thời gian" />
               </CardHeader>
               <CardContent>
-                <LineChart data={trendData} series={TREND_SERIES} height={240} />
+                {chartLoading ? (
+                  <TableSkeleton rows={3} />
+                ) : chartError ? (
+                  <ErrorState
+                    title="Không thể tải dữ liệu xu hướng"
+                    description={chartError}
+                    errorCode="REPORT_CHART_ERROR"
+                    onRetry={() => void loadChart()}
+                  />
+                ) : trendData.length > 0 ? (
+                  <LineChart data={trendData} series={TREND_SERIES} height={240} />
+                ) : (
+                  <EmptyState
+                    title="Chưa có dữ liệu xu hướng"
+                    description="Lớp này chưa có dữ liệu tiến bộ theo thời gian."
+                  />
+                )}
               </CardContent>
             </Card>
           </div>

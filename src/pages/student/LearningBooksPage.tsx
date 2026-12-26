@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, BookOpen, Library } from 'lucide-react';
 import { PageHeader } from '@/components/common';
@@ -14,13 +14,13 @@ import {
   Tabs,
 } from '@/components/ui';
 import { useCollection } from '@/hooks/useCollection';
-import { bookRepository, unitRepository } from '@/repositories';
-import { readValue } from '@/repositories/mockStore';
+import { bookRepository } from '@/repositories';
+import { learningProgressService } from '@/services/progressService';
+import { describeApiError } from '@/services/apiClient';
 import { ENGLISH_LEVELS } from '@/types';
 import type { Book } from '@/types';
 
 const LEVEL_ALL = 'all';
-const UNIT_PROGRESS_KEY = 'student_unit_progress';
 
 function BookCover({ book }: { book: Book }) {
   const [failed, setFailed] = useState(false);
@@ -55,25 +55,57 @@ export function LearningBooksPage() {
   const [level, setLevel] = useState<string>(LEVEL_ALL);
   const [category, setCategory] = useState<string>(LEVEL_ALL);
 
-  const completedUnitIds = useMemo(() => readValue<string[]>(UNIT_PROGRESS_KEY, []), []);
-  const units = useMemo(() => unitRepository.list(), []);
+  const [progressByBook, setProgressByBook] = useState<Record<string, number>>({});
+  const [progressLoading, setProgressLoading] = useState(false);
+  const [progressError, setProgressError] = useState<string | null>(null);
+  const [progressReloadKey, setProgressReloadKey] = useState(0);
 
-  const progressByBook = useMemo(() => {
-    const totalByBook: Record<string, number> = {};
-    const doneByBook: Record<string, number> = {};
-    units.forEach((unit) => {
-      totalByBook[unit.bookId] = (totalByBook[unit.bookId] ?? 0) + 1;
-      if (completedUnitIds.includes(unit.id)) {
-        doneByBook[unit.bookId] = (doneByBook[unit.bookId] ?? 0) + 1;
-      }
-    });
-    const map: Record<string, number> = {};
-    Object.keys(totalByBook).forEach((bookId) => {
-      const total = totalByBook[bookId];
-      map[bookId] = total ? Math.round(((doneByBook[bookId] ?? 0) / total) * 100) : 0;
-    });
-    return map;
-  }, [units, completedUnitIds]);
+  useEffect(() => {
+    if (books.length === 0) {
+      setProgressByBook({});
+      setProgressError(null);
+      setProgressLoading(false);
+      return;
+    }
+    let alive = true;
+    setProgressLoading(true);
+    setProgressError(null);
+    Promise.all(
+      books.map((book) =>
+        learningProgressService
+          .getBookState(book.id)
+          .then((state) => ({ bookId: book.id, percent: state?.progressPercent ?? 0 }))
+          .catch(() => ({ bookId: book.id, percent: null as number | null }))
+      )
+    )
+      .then((results) => {
+        if (!alive) return;
+        const map: Record<string, number> = {};
+        let failed = false;
+        results.forEach((result) => {
+          if (result.percent === null) {
+            failed = true;
+          } else {
+            map[result.bookId] = result.percent;
+          }
+        });
+        setProgressByBook(map);
+        if (failed) {
+          setProgressError('Không thể tải tiến độ học tập của một số giáo trình.');
+        }
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setProgressByBook({});
+        setProgressError(describeApiError(err));
+      })
+      .finally(() => {
+        if (alive) setProgressLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [books, progressReloadKey]);
 
   const categories = useMemo(() => {
     const set = new Set(books.map((book) => book.category));
@@ -116,6 +148,8 @@ export function LearningBooksPage() {
   }, [books, level, category, search]);
 
   const hasFilters = level !== LEVEL_ALL || category !== LEVEL_ALL || search.trim() !== '';
+  const pageLoading = isLoading || progressLoading;
+  const pageError = error ?? progressError;
 
   const clearFilters = () => {
     setLevel(LEVEL_ALL);
@@ -166,7 +200,7 @@ export function LearningBooksPage() {
         variant="underline"
       />
 
-      {isLoading && (
+      {pageLoading && (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
           {Array.from({ length: 6 }).map((_, index) => (
             <CardSkeleton key={index} />
@@ -174,16 +208,19 @@ export function LearningBooksPage() {
         </div>
       )}
 
-      {!isLoading && error && (
+      {!pageLoading && pageError && (
         <ErrorState
           title="Không thể tải thư viện giáo trình"
-          description={error}
+          description={pageError}
           errorCode="BOOK_LIBRARY_ERROR"
-          onRetry={() => void reload()}
+          onRetry={() => {
+            void reload();
+            setProgressReloadKey((key) => key + 1);
+          }}
         />
       )}
 
-      {!isLoading && !error && filteredBooks.length === 0 && (
+      {!pageLoading && !pageError && filteredBooks.length === 0 && (
         <EmptyState
           icon={<Library className="h-6 w-6" />}
           title="Không tìm thấy giáo trình phù hợp"
@@ -198,7 +235,7 @@ export function LearningBooksPage() {
         />
       )}
 
-      {!isLoading && !error && filteredBooks.length > 0 && (
+      {!pageLoading && !pageError && filteredBooks.length > 0 && (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {filteredBooks.map((book) => {
             const progress = progressByBook[book.id] ?? 0;

@@ -1,16 +1,23 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bell, Globe, GraduationCap, Palette, RotateCcw, Save, SlidersHorizontal, Trophy } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/common';
-import { Badge, Button, Card, Input, Select, Tabs } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorState,
+  Input,
+  Select,
+  TableSkeleton,
+  Tabs,
+} from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/useToast';
 import { pushAuditLog } from '@/repositories';
-import { readValue, writeValue } from '@/repositories/mockStore';
-import { MOCK_SYSTEM_SETTINGS } from '@/mock/system';
+import { describeApiError } from '@/services/apiClient';
+import { settingsService } from '@/services/systemService';
 import type { SystemSettings } from '@/types';
 import { cn } from '@/utils/cn';
-
-const ADMIN_NAME = 'Lê Thảo Vy';
-const SETTINGS_KEY = 'admin_system_settings';
 
 type SettingsTab = 'general' | 'branding' | 'learning' | 'leaderboard' | 'notification';
 
@@ -78,46 +85,92 @@ function ToggleRow({ label, description, checked, onChange }: ToggleRowProps) {
 
 export function SystemSettingsPage() {
   const { showToast } = useToast();
-  const [tab, setTab] = useState<SettingsTab>('general');
-  const [settings, setSettings] = useState<SystemSettings>(() =>
-    readValue(SETTINGS_KEY, MOCK_SYSTEM_SETTINGS)
-  );
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
 
-  const weightTotal =
-    settings.leaderboard.quizWeight + settings.leaderboard.writingWeight + settings.leaderboard.accuracyWeight;
+  const [tab, setTab] = useState<SettingsTab>('general');
+  const [settings, setSettings] = useState<SystemSettings | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      setSettings(await settingsService.getSystem());
+    } catch (err) {
+      setSettings(null);
+      setLoadError(describeApiError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const weightTotal = settings
+    ? settings.leaderboard.quizWeight +
+      settings.leaderboard.writingWeight +
+      settings.leaderboard.accuracyWeight
+    : 0;
 
   const updateGeneral = (patch: Partial<SystemSettings['general']>) =>
-    setSettings((prev) => ({ ...prev, general: { ...prev.general, ...patch } }));
+    setSettings((prev) =>
+      prev ? { ...prev, general: { ...prev.general, ...patch } } : prev
+    );
 
   const updateBranding = (patch: Partial<SystemSettings['branding']>) =>
-    setSettings((prev) => ({ ...prev, branding: { ...prev.branding, ...patch } }));
+    setSettings((prev) =>
+      prev ? { ...prev, branding: { ...prev.branding, ...patch } } : prev
+    );
 
   const updateLearning = (patch: Partial<SystemSettings['learning']>) =>
-    setSettings((prev) => ({ ...prev, learning: { ...prev.learning, ...patch } }));
+    setSettings((prev) =>
+      prev ? { ...prev, learning: { ...prev.learning, ...patch } } : prev
+    );
 
   const updateLeaderboard = (patch: Partial<SystemSettings['leaderboard']>) =>
-    setSettings((prev) => ({ ...prev, leaderboard: { ...prev.leaderboard, ...patch } }));
+    setSettings((prev) =>
+      prev ? { ...prev, leaderboard: { ...prev.leaderboard, ...patch } } : prev
+    );
 
   const updateNotification = (patch: Partial<SystemSettings['notificationPrefs']>) =>
-    setSettings((prev) => ({ ...prev, notificationPrefs: { ...prev.notificationPrefs, ...patch } }));
+    setSettings((prev) =>
+      prev ? { ...prev, notificationPrefs: { ...prev.notificationPrefs, ...patch } } : prev
+    );
 
-  const handleSave = () => {
-    writeValue(SETTINGS_KEY, settings);
-    pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
-      action: 'update',
-      entity: 'Cấu hình',
-      entityId: 'sys-settings',
-      summary: `Cập nhật cấu hình hệ thống (${settings.general.siteName} · trọng số BXH ${weightTotal}%).`,
-    });
-    showToast({ variant: 'success', title: 'Đã lưu cấu hình hệ thống' });
+  const handleSave = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      await settingsService.updateSystem(settings);
+      pushAuditLog({
+        actor: actorName,
+        actorRole: actorRoleLabel,
+        action: 'update',
+        entity: 'Cấu hình',
+        entityId: 'sys-settings',
+        summary: `Cập nhật cấu hình hệ thống (${settings.general.siteName} · trọng số BXH ${weightTotal}%).`,
+      });
+      showToast({ variant: 'success', title: 'Đã lưu cấu hình hệ thống' });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Không thể lưu cấu hình',
+        description: describeApiError(err),
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleReset = () => {
-    setSettings(MOCK_SYSTEM_SETTINGS);
-    writeValue(SETTINGS_KEY, MOCK_SYSTEM_SETTINGS);
-    showToast({ variant: 'info', title: 'Đã khôi phục cấu hình mặc định' });
+  const handleReload = () => {
+    void load();
   };
 
   return (
@@ -128,10 +181,20 @@ export function SystemSettingsPage() {
         badge={<Badge variant="primary">Quản trị</Badge>}
         actions={
           <>
-            <Button variant="outline" leftIcon={<RotateCcw className="h-4 w-4" />} onClick={handleReset}>
-              Khôi phục mặc định
+            <Button
+              variant="outline"
+              leftIcon={<RotateCcw className="h-4 w-4" />}
+              onClick={handleReload}
+              disabled={isLoading}
+            >
+              Tải lại từ máy chủ
             </Button>
-            <Button leftIcon={<Save className="h-4 w-4" />} onClick={handleSave}>
+            <Button
+              leftIcon={<Save className="h-4 w-4" />}
+              onClick={() => void handleSave()}
+              loading={saving}
+              disabled={!settings}
+            >
               Lưu cấu hình
             </Button>
           </>
@@ -151,6 +214,14 @@ export function SystemSettingsPage() {
         ]}
       />
 
+      {isLoading ? (
+        <TableSkeleton rows={6} />
+      ) : loadError || !settings ? (
+        <ErrorState
+          description={loadError ?? 'Không thể tải cấu hình hệ thống.'}
+          onRetry={() => void load()}
+        />
+      ) : (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {tab === 'general' && (
@@ -412,7 +483,7 @@ export function SystemSettingsPage() {
               <div className="min-w-0">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Tóm tắt cấu hình</p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  Cấu hình được lưu cục bộ và áp dụng cho toàn nền tảng trong giai đoạn demo.
+                  Cấu hình được lưu trên máy chủ và áp dụng cho toàn nền tảng.
                 </p>
               </div>
             </div>
@@ -460,6 +531,7 @@ export function SystemSettingsPage() {
           </Card>
         </div>
       </div>
+      )}
     </div>
   );
 }

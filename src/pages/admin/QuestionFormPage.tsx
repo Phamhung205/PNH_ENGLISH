@@ -10,6 +10,7 @@ import {
   RichTextEditor,
   Select,
 } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import { bookRepository, nextQuestionId, pushAuditLog, questionRepository, unitRepository } from '@/repositories';
@@ -21,9 +22,6 @@ import {
   type QuestionOption,
   type QuestionType,
 } from '@/types';
-
-const ADMIN_ID = 'adm-01';
-const ADMIN_NAME = 'Lê Thảo Vy';
 
 const OPTION_TYPES: QuestionType[] = ['multiple_choice', 'vocabulary', 'reading', 'true_false'];
 const ACCEPT_TYPES: QuestionType[] = ['fill_blank', 'grammar', 'sentence_transformation'];
@@ -39,6 +37,11 @@ function makeOptions(labels: string[]): QuestionOption[] {
 export function QuestionFormPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorId = currentAdmin?.id ?? '';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { items: questions, create } = useCollection(questionRepository);
   const { items: books } = useCollection(bookRepository);
   const { items: units } = useCollection(unitRepository);
@@ -164,12 +167,12 @@ export function QuestionFormPage() {
         .filter(Boolean),
       sourcePage: sourcePage.trim() || undefined,
       status: 'Draft',
-      createdBy: ADMIN_ID,
-      createdByName: ADMIN_NAME,
+      createdBy: actorId,
+      createdByName: actorName,
       updatedAt: now,
       version: 1,
       versions: [
-        { version: 1, status: 'Draft', updatedAt: now, updatedBy: ADMIN_NAME, note: 'Khởi tạo câu hỏi' },
+        { version: 1, status: 'Draft', updatedAt: now, updatedBy: actorName, note: 'Khởi tạo câu hỏi' },
       ],
       reviewHistory: [],
       deleted: false,
@@ -178,8 +181,8 @@ export function QuestionFormPage() {
     try {
       await create(question);
       pushAuditLog({
-        actor: ADMIN_NAME,
-        actorRole: 'ADMIN',
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'create',
         entity: 'Câu hỏi',
         entityId: id,

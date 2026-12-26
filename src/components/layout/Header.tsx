@@ -27,7 +27,7 @@ export function Header() {
   } = useLayout();
 
   const currentNav = findNavItemByPath(location.pathname);
-  const roleHome = getRoleHome(role);
+  const roleHome = role ? getRoleHome(role) : '/';
 
   const breadcrumbItems: BreadcrumbItem[] = currentNav
     ? location.pathname === roleHome

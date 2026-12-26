@@ -21,13 +21,12 @@ import {
   EmptyState,
   ErrorState,
 } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { attemptRepository, questionRepository, quizRepository } from '@/repositories';
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from '@/types';
 import type { Question } from '@/types';
 import { cn } from '@/utils/cn';
-
-const CURRENT_STUDENT_ID = 'stu-01';
 
 const QUIZ_MODE_LABELS: Record<string, string> = {
   unit: 'Theo Unit',
@@ -42,6 +41,8 @@ const QUIZ_MODE_LABELS: Record<string, string> = {
 export function QuizDetailPage() {
   const { quizId } = useParams<{ quizId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const studentId = user?.id ?? '';
 
   const quizzes = useCollection(quizRepository);
   const questions = useCollection(questionRepository);
@@ -74,9 +75,9 @@ export function QuizDetailPage() {
         (attempt) =>
           attempt.kind === 'quiz' &&
           attempt.refId === quizId &&
-          attempt.studentId === CURRENT_STUDENT_ID
+          attempt.studentId === studentId
       ).length,
-    [attempts.items, quizId]
+    [attempts.items, quizId, studentId]
   );
 
   const remainingAttempts = quiz ? Math.max(0, quiz.maxAttempts - usedAttempts) : 0;

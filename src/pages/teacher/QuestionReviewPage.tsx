@@ -14,12 +14,10 @@ import {
 import type { BadgeVariant, TableColumn } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
 import { useCollection } from '@/hooks/useCollection';
+import { useAuth } from '@/contexts/AuthContext';
 import { pushAuditLog, questionRepository, uid } from '@/repositories';
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from '@/types';
 import type { Question, QuestionStatus } from '@/types';
-
-const TEACHER_ID = 'tea-01';
-const TEACHER_NAME = 'ThS. Trần Hoàng Nam';
 
 const STATUS_VARIANTS: Record<QuestionStatus, BadgeVariant> = {
   Draft: 'default',
@@ -41,6 +39,10 @@ function getAnswerPreview(question: Question): string {
 
 export function QuestionReviewPage() {
   const { showToast } = useToast();
+  const { user, role } = useAuth();
+  const teacherId = user?.id ?? '';
+  const teacherName = user?.name ?? 'Người dùng';
+  const actorRoleLabel = role === 'ADMIN' ? 'Quản trị viên' : 'Giảng viên';
   const { items, isLoading, error, reload, update } = useCollection(questionRepository);
 
   const [tab, setTab] = useState<ReviewTab>('Pending');
@@ -67,8 +69,8 @@ export function QuestionReviewPage() {
     try {
       await update(question.id, {
         status: 'Approved',
-        reviewerId: TEACHER_ID,
-        reviewerName: TEACHER_NAME,
+        reviewerId: teacherId,
+        reviewerName: teacherName,
         reviewReason: undefined,
         reviewedAt: now,
         updatedAt: now,
@@ -76,16 +78,16 @@ export function QuestionReviewPage() {
           ...question.reviewHistory,
           {
             id: uid('rev'),
-            reviewerId: TEACHER_ID,
-            reviewerName: TEACHER_NAME,
+            reviewerId: teacherId,
+            reviewerName: teacherName,
             decision: 'Approved',
             reviewedAt: now,
           },
         ],
       });
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'approve',
         entity: 'Câu hỏi',
         entityId: question.id,
@@ -103,8 +105,8 @@ export function QuestionReviewPage() {
     try {
       await update(question.id, { status: 'Archived', updatedAt: now });
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'update',
         entity: 'Câu hỏi',
         entityId: question.id,
@@ -123,8 +125,8 @@ export function QuestionReviewPage() {
     try {
       await update(rejectTarget.id, {
         status: 'Rejected',
-        reviewerId: TEACHER_ID,
-        reviewerName: TEACHER_NAME,
+        reviewerId: teacherId,
+        reviewerName: teacherName,
         reviewReason: reason.trim(),
         reviewedAt: now,
         updatedAt: now,
@@ -132,8 +134,8 @@ export function QuestionReviewPage() {
           ...rejectTarget.reviewHistory,
           {
             id: uid('rev'),
-            reviewerId: TEACHER_ID,
-            reviewerName: TEACHER_NAME,
+            reviewerId: teacherId,
+            reviewerName: teacherName,
             decision: 'Rejected',
             reason: reason.trim(),
             reviewedAt: now,
@@ -141,8 +143,8 @@ export function QuestionReviewPage() {
         ],
       });
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'reject',
         entity: 'Câu hỏi',
         entityId: rejectTarget.id,

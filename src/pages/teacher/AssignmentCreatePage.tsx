@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
 import { useCollection } from '@/hooks/useCollection';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   classRepository,
   examRepository,
@@ -27,9 +28,6 @@ import {
 } from '@/repositories';
 import { QUESTION_TYPE_LABELS, WRITING_TYPE_LABELS } from '@/types';
 import type { WritingType } from '@/types';
-
-const TEACHER_ID = 'tea-01';
-const TEACHER_NAME = 'ThS. Trần Hoàng Nam';
 
 type AssignmentKind = 'quiz' | 'exam' | 'writing';
 
@@ -43,6 +41,10 @@ interface FormErrors {
 export function AssignmentCreatePage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user, role } = useAuth();
+  const teacherId = user?.id ?? '';
+  const teacherName = user?.name ?? 'Người dùng';
+  const actorRoleLabel = role === 'ADMIN' ? 'Quản trị viên' : 'Giảng viên';
 
   const questions = useCollection(questionRepository);
   const classes = useCollection(classRepository);
@@ -142,8 +144,8 @@ export function AssignmentCreatePage() {
           showAnswers: true,
           passingScore: Number(passingScore) || 60,
           classIds: selectedClassIds,
-          createdBy: TEACHER_ID,
-          createdByName: TEACHER_NAME,
+          createdBy: teacherId,
+          createdByName: teacherName,
           createdAt: nowIso,
           status,
         });
@@ -165,8 +167,8 @@ export function AssignmentCreatePage() {
           shuffle: true,
           rules: ['Không thoát khỏi màn hình thi khi đang làm bài.', 'Hệ thống tự động nộp bài khi hết thời gian.'],
           classIds: selectedClassIds,
-          createdBy: TEACHER_ID,
-          createdByName: TEACHER_NAME,
+          createdBy: teacherId,
+          createdByName: teacherName,
           createdAt: nowIso,
           status,
         });
@@ -183,15 +185,15 @@ export function AssignmentCreatePage() {
             source: 'assignment',
             classId,
             dueDateIso: deadline ? new Date(deadline).toISOString() : undefined,
-            createdBy: TEACHER_ID,
+            createdBy: teacherId,
             createdAt: nowIso,
           });
         }
       }
 
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'create',
         entity: kind === 'writing' ? 'Writing Task' : kind === 'exam' ? 'Đề thi' : 'Quiz',
         entityId: title.trim(),

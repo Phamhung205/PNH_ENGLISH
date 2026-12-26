@@ -3,12 +3,11 @@ import { Link } from 'react-router-dom';
 import { CalendarClock, ClipboardList, Clock, GraduationCap, ListChecks, Repeat2 } from 'lucide-react';
 import { PageHeader } from '@/components/common';
 import { Badge, Button, Card, CardSkeleton, EmptyState, ErrorState, SearchInput, Tabs } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { attemptRepository, examRepository } from '@/repositories';
 import { getExamPhase } from '@/types';
 import type { Exam } from '@/types';
-
-const CURRENT_STUDENT_ID = 'stu-01';
 
 type Phase = ReturnType<typeof getExamPhase>;
 
@@ -39,6 +38,8 @@ function formatDateTime(iso: string): string {
 type PhaseTab = 'all' | Phase;
 
 export function ExamListPage() {
+  const { user } = useAuth();
+  const studentId = user?.id ?? '';
   const exams = useCollection(examRepository);
   const attempts = useCollection(attemptRepository);
   const [search, setSearch] = useState('');
@@ -65,12 +66,12 @@ export function ExamListPage() {
   const usedAttemptsFor = useMemo(() => {
     const map = new Map<string, number>();
     attempts.items
-      .filter((attempt) => attempt.kind === 'exam' && attempt.studentId === CURRENT_STUDENT_ID)
+      .filter((attempt) => attempt.kind === 'exam' && attempt.studentId === studentId)
       .forEach((attempt) => {
         map.set(attempt.refId, (map.get(attempt.refId) ?? 0) + 1);
       });
     return map;
-  }, [attempts.items]);
+  }, [attempts.items, studentId]);
 
   const phaseCounts = useMemo(() => {
     const counts: Record<Phase, number> = { upcoming: 0, open: 0, closed: 0 };

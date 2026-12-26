@@ -25,109 +25,11 @@ import { useToast } from '@/hooks/useToast';
 import { useCollection } from '@/hooks/useCollection';
 import { essayRepository, pushAuditLog, uid, writingTaskRepository } from '@/repositories';
 import { WRITING_TYPE_LABELS } from '@/types';
-import type { AiCriterionScore, AiFeedback } from '@/types';
-
-const CURRENT_STUDENT_ID = 'stu-01';
 
 function countWords(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
   return trimmed.split(/\s+/).length;
-}
-
-function clampScore(value: number): number {
-  return Math.round(Math.min(2, Math.max(0.5, value)) * 10) / 10;
-}
-
-/** Sinh phản hồi AI mô phỏng dựa trên nội dung và độ dài bài viết. */
-function buildAiFeedback(content: string, wordCount: number, minWords: number): AiFeedback {
-  const coverage = Math.max(0.4, Math.min(1, wordCount / Math.max(minWords, 1)));
-  const richness = Math.max(0.3, Math.min(1, content.trim().length / 1400));
-
-  const criteria: AiCriterionScore[] = [
-    {
-      key: 'task_achievement',
-      label: 'Task Achievement',
-      score: clampScore(1 + coverage * 0.95),
-      maxScore: 2,
-      comment: coverage >= 0.9 ? 'Bám sát yêu cầu đề bài, đủ ý.' : 'Cần phát triển thêm ý để đủ độ dài yêu cầu.',
-    },
-    {
-      key: 'organization',
-      label: 'Organization',
-      score: clampScore(1.1 + coverage * 0.85),
-      maxScore: 2,
-      comment: 'Bố cục mở – thân – kết tương đối rõ ràng.',
-    },
-    {
-      key: 'grammar',
-      label: 'Grammar',
-      score: clampScore(1 + richness * 0.9),
-      maxScore: 2,
-      comment: 'Còn một vài lỗi chia thì và sự hòa hợp chủ ngữ – động từ.',
-    },
-    {
-      key: 'vocabulary',
-      label: 'Vocabulary',
-      score: clampScore(1 + richness * 0.95),
-      maxScore: 2,
-      comment: 'Từ vựng phù hợp, nên đa dạng và học thuật hơn.',
-    },
-    {
-      key: 'coherence',
-      label: 'Coherence & Cohesion',
-      score: clampScore(1.1 + richness * 0.85),
-      maxScore: 2,
-      comment: 'Liên kết câu tốt, có thể dùng thêm từ nối nâng cao.',
-    },
-  ];
-
-  const totalScore = Math.round(criteria.reduce((sum, item) => sum + item.score, 0) * 10) / 10;
-
-  return {
-    totalScore,
-    criteria,
-    overallFeedback:
-      'Bài viết đạt yêu cầu ở mức khá về nội dung và cấu trúc. Cần chú ý kiểm soát lỗi ngữ pháp và mở rộng vốn từ học thuật để nâng điểm.',
-    grammarErrors: [
-      {
-        excerpt: 'In my opinion, I think',
-        correction: 'In my opinion',
-        note: 'Tránh lặp ý khi vừa dùng "In my opinion" vừa dùng "I think".',
-      },
-      {
-        excerpt: 'students can to improve',
-        correction: 'students can improve',
-        note: 'Sau "can" dùng động từ nguyên thể không "to".',
-      },
-    ],
-    vocabularySuggestions: [
-      {
-        original: 'very important',
-        suggestion: 'crucial',
-        note: 'Dùng từ học thuật thay cho "very important".',
-      },
-      {
-        original: 'a lot of',
-        suggestion: 'a considerable number of',
-        note: 'Trang trọng hơn trong văn viết học thuật.',
-      },
-    ],
-    correctedSentences: [
-      {
-        before: 'I think technology is good for students.',
-        after: 'I believe that technology is beneficial for students.',
-      },
-    ],
-    improvementAdvice: [
-      'Kiểm tra sự hòa hợp giữa chủ ngữ và động từ.',
-      'Đa dạng hóa từ nối để tăng tính mạch lạc.',
-      'Bổ sung ví dụ cụ thể cho mỗi luận điểm.',
-    ],
-    sampleRewrite:
-      'In recent years, digital tools have significantly transformed the learning experience. Although some argue that technology distracts learners, I believe its benefits outweigh the drawbacks when guided responsibly.',
-    generatedAt: new Date().toISOString(),
-  };
 }
 
 function formatTime(totalSeconds: number): string {
@@ -141,6 +43,8 @@ export function WritingEditorPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const { user, classes, activeClass } = useAuth();
+  const studentId = user?.id ?? '';
+  const studentName = user?.name ?? 'Người dùng';
 
   const {
     items: tasks,
@@ -151,6 +55,8 @@ export function WritingEditorPage() {
   const {
     items: essays,
     isLoading: essaysLoading,
+    error: essaysError,
+    reload: reloadEssays,
     create,
     update,
   } = useCollection(essayRepository);
@@ -170,14 +76,14 @@ export function WritingEditorPage() {
   const existingEssay = useMemo(
     () =>
       essays.find(
-        (item) => item.taskId === taskId && item.studentId === CURRENT_STUDENT_ID
+        (item) => item.taskId === taskId && item.studentId === studentId
       ) ?? null,
-    [essays, taskId]
+    [essays, taskId, studentId]
   );
 
-  const resolvedClassId = task?.classId ?? activeClass.id;
+  const resolvedClassId = task?.classId ?? activeClass?.id ?? '';
   const classCode =
-    classes.find((cls) => cls.id === resolvedClassId)?.code ?? activeClass.code;
+    classes.find((cls) => cls.id === resolvedClassId)?.code ?? activeClass?.code ?? '';
 
   useEffect(() => {
     if (existingEssay && !initializedRef.current) {
@@ -202,6 +108,7 @@ export function WritingEditorPage() {
 
   const wordCount = countWords(content);
   const isLoading = tasksLoading || essaysLoading;
+  const loadError = tasksError ?? essaysError;
   const belowMin = Boolean(task) && wordCount > 0 && wordCount < (task?.minWords ?? 0);
   const aboveMax = Boolean(task) && wordCount > (task?.maxWords ?? Infinity);
   const timeExpired = timeLeft !== null && timeLeft === 0;
@@ -215,8 +122,8 @@ export function WritingEditorPage() {
       const payload = {
         taskId: task.id,
         taskTitle: task.title,
-        studentId: CURRENT_STUDENT_ID,
-        studentName: user.name,
+        studentId,
+        studentName,
         classId: resolvedClassId,
         classCode,
         content,
@@ -233,7 +140,7 @@ export function WritingEditorPage() {
       }
 
       pushAuditLog({
-        actor: user.name,
+        actor: studentName,
         actorRole: 'STUDENT',
         action: 'update',
         entity: task.title,
@@ -243,7 +150,13 @@ export function WritingEditorPage() {
       showToast({
         variant: 'success',
         title: 'Đã lưu nháp',
-        description: `Bản nháp ${wc} từ đã được lưu cục bộ.`,
+        description: `Bản nháp ${wc} từ đã được lưu.`,
+      });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Không thể lưu nháp',
+        description: err instanceof Error ? err.message : 'Đã xảy ra lỗi khi lưu bài viết.',
       });
     } finally {
       setSaving(false);
@@ -256,24 +169,20 @@ export function WritingEditorPage() {
     try {
       const now = new Date().toISOString();
       const wc = countWords(content);
-      const aiFeedback = buildAiFeedback(content, wc, task.minWords);
-      const aiScore = aiFeedback.totalScore;
       const payload = {
         taskId: task.id,
         taskTitle: task.title,
-        studentId: CURRENT_STUDENT_ID,
-        studentName: user.name,
+        studentId,
+        studentName,
         classId: resolvedClassId,
         classCode,
         content,
         wordCount: wc,
-        status: 'ai_graded' as const,
+        status: 'submitted' as const,
         source: task.source,
         submittedAt: now,
         lastSavedAt: now,
-        aiFeedback,
-        aiScore,
-        finalScore: aiScore,
+        finalScore: null,
       };
 
       let essayId = existingEssay?.id;
@@ -285,20 +194,26 @@ export function WritingEditorPage() {
       }
 
       pushAuditLog({
-        actor: user.name,
+        actor: studentName,
         actorRole: 'STUDENT',
         action: 'create',
         entity: task.title,
         entityId: task.id,
-        summary: `Nộp bài ${wc} từ, AI chấm ${aiScore}/10.`,
+        summary: `Nộp bài ${wc} từ cho đề "${task.title}".`,
       });
       showToast({
         variant: 'success',
         title: 'Đã nộp bài',
-        description: `AI đã chấm ${aiScore}/10. Đang chuyển tới phản hồi chi tiết.`,
+        description: 'Bài viết đã được gửi. Kết quả chấm sẽ hiển thị khi Backend xử lý xong.',
       });
       setConfirmOpen(false);
       if (essayId) navigate(`/student/writing/feedback/${essayId}`);
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Không thể nộp bài',
+        description: err instanceof Error ? err.message : 'Đã xảy ra lỗi khi nộp bài viết.',
+      });
     } finally {
       setSubmitting(false);
     }
@@ -320,14 +235,17 @@ export function WritingEditorPage() {
     );
   }
 
-  if (tasksError) {
+  if (loadError) {
     return (
       <div className="space-y-6 animate-fade-in">
         <PageHeader title="Trình soạn bài viết" />
         <ErrorState
           title="Không thể tải đề bài"
-          description={tasksError}
-          onRetry={() => void reloadTasks()}
+          description={loadError}
+          onRetry={() => {
+            void reloadTasks();
+            void reloadEssays();
+          }}
         />
       </div>
     );

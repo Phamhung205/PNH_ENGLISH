@@ -22,12 +22,11 @@ import {
   EmptyState,
   ErrorState,
 } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { attemptRepository, examRepository, questionRepository } from '@/repositories';
 import { getExamPhase, QUESTION_TYPE_LABELS } from '@/types';
 import type { Question } from '@/types';
-
-const CURRENT_STUDENT_ID = 'stu-01';
 
 const PHASE_LABELS: Record<'upcoming' | 'open' | 'closed', string> = {
   upcoming: 'Sắp mở',
@@ -56,6 +55,8 @@ function formatDateTime(iso: string): string {
 export function ExamDetailPage() {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const studentId = user?.id ?? '';
 
   const exams = useCollection(examRepository);
   const questions = useCollection(questionRepository);
@@ -84,10 +85,10 @@ export function ExamDetailPage() {
       attempts.items
         .filter(
           (attempt) =>
-            attempt.kind === 'exam' && attempt.refId === examId && attempt.studentId === CURRENT_STUDENT_ID
+            attempt.kind === 'exam' && attempt.refId === examId && attempt.studentId === studentId
         )
         .sort((a, b) => new Date(b.submittedAt ?? b.startedAt).getTime() - new Date(a.submittedAt ?? a.startedAt).getTime()),
-    [attempts.items, examId]
+    [attempts.items, examId, studentId]
   );
 
   const phase = exam ? getExamPhase(exam) : 'closed';

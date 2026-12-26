@@ -13,7 +13,8 @@ export function ModulePlaceholderPage() {
 
   const navItem = findNavItemByPath(location.pathname);
   const Icon = navItem?.icon ?? Layers;
-  const hasAccess = navItem ? navItem.roles.includes(role) : true;
+  const hasAccess = navItem ? (role ? navItem.roles.includes(role) : false) : true;
+  const roleMeta = role ? ROLE_META[role] : null;
 
   if (!hasAccess && navItem) {
     return (
@@ -22,14 +23,14 @@ export function ModulePlaceholderPage() {
           title={navItem.label}
           description="Kiểm tra phân quyền giao diện theo vai trò người dùng."
           badge={
-            <Badge variant={ROLE_META[role].badgeVariant} dot>
-              Vai trò hiện tại: {role}
+            <Badge variant={roleMeta?.badgeVariant ?? 'default'} dot>
+              Vai trò hiện tại: {role ?? '—'}
             </Badge>
           }
         />
         <ErrorState
           title="Khu vực này giới hạn quyền truy cập"
-          description={`Trang "${navItem.label}" chỉ hiển thị cho vai trò ${navItem.roles.join(', ')}. Bạn đang dùng tài khoản ${role}.`}
+          description={`Trang "${navItem.label}" chỉ hiển thị cho vai trò ${navItem.roles.join(', ')}. Bạn đang dùng tài khoản ${role ?? 'chưa xác định'}.`}
           errorCode="RBAC_ROLE_RESTRICTED"
           action={
             <Button
@@ -56,7 +57,8 @@ export function ModulePlaceholderPage() {
         }
         badge={
           <Badge variant="primary" dot>
-            {activeClass.code} · {role}
+            {activeClass ? `${activeClass.code} · ` : ''}
+            {role ?? '—'}
           </Badge>
         }
         actions={

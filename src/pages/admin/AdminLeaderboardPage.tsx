@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Trophy } from 'lucide-react';
 import { PageHeader, SectionHeader, StatTile } from '@/components/common';
 import {
@@ -7,14 +7,17 @@ import {
   Button,
   Card,
   EmptyState,
+  ErrorState,
   Select,
   Table,
+  TableSkeleton,
   Tabs,
   type TableColumn,
 } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
-import { MOCK_LEADERBOARD_SNAPSHOTS } from '@/mock/learning';
-import { calculateWeeklyScore, type LeaderboardEntry } from '@/types';
+import { describeApiError } from '@/services/apiClient';
+import { leaderboardService } from '@/services/leaderboardService';
+import { calculateWeeklyScore, type LeaderboardEntry, type LeaderboardSnapshot } from '@/types';
 
 type WeekTab = 'current' | 'previous';
 
@@ -29,22 +32,42 @@ export function AdminLeaderboardPage() {
   const { showToast } = useToast();
   const [selectedClassId, setSelectedClassId] = useState('all');
   const [weekTab, setWeekTab] = useState<WeekTab>('current');
+  const [snapshots, setSnapshots] = useState<LeaderboardSnapshot[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      setSnapshots(await leaderboardService.listSnapshots());
+    } catch (err) {
+      setSnapshots([]);
+      setLoadError(describeApiError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const classOptions = useMemo(() => {
     const map = new Map<string, string>();
-    MOCK_LEADERBOARD_SNAPSHOTS.forEach((snapshot) => map.set(snapshot.classId, snapshot.classCode));
+    snapshots.forEach((snapshot) => map.set(snapshot.classId, snapshot.classCode));
     return [
       { value: 'all', label: 'Tổng hợp toàn hệ thống' },
       ...Array.from(map.entries()).map(([id, code]) => ({ value: id, label: code })),
     ];
-  }, []);
+  }, [snapshots]);
 
   const weekSnapshots = useMemo(
     () =>
-      MOCK_LEADERBOARD_SNAPSHOTS.filter(
+      snapshots.filter(
         (snapshot) => snapshot.weekLabel.includes('hiện tại') === (weekTab === 'current')
       ),
-    [weekTab]
+    [snapshots, weekTab]
   );
 
   const weekLabel =
@@ -184,6 +207,12 @@ export function AdminLeaderboardPage() {
         />
       </div>
 
+      {isLoading ? (
+        <TableSkeleton rows={6} />
+      ) : loadError ? (
+        <ErrorState description={loadError} onRetry={() => void load()} />
+      ) : (
+        <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatTile
           label="Dẫn đầu tuần"
@@ -253,6 +282,8 @@ export function AdminLeaderboardPage() {
           </Card>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

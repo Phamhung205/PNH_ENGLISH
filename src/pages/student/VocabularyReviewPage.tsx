@@ -30,12 +30,19 @@ export function VocabularyReviewPage() {
   const { showToast } = useToast();
   const { user } = useAuth();
 
-  const { items: sets, isLoading: setsLoading, error, reload } = useCollection(vocabSetRepository);
-  const { items: words, isLoading: wordsLoading } = useCollection(vocabWordRepository);
+  const { items: sets, isLoading: setsLoading, error: setsError, reload: reloadSets } = useCollection(vocabSetRepository);
+  const {
+    items: words,
+    isLoading: wordsLoading,
+    error: wordsError,
+    reload: reloadWords,
+  } = useCollection(vocabWordRepository);
   const {
     items: progressItems,
     create: createProgress,
     update: updateProgress,
+    error: progressError,
+    reload: reloadProgress,
   } = useCollection(vocabProgressRepository);
 
   const [setId, setSetId] = useState<'all' | string>('all');
@@ -47,6 +54,13 @@ export function VocabularyReviewPage() {
   const [forgotten, setForgotten] = useState(0);
 
   const isLoading = setsLoading || wordsLoading;
+  const error = setsError ?? wordsError ?? progressError;
+
+  const handleRetry = () => {
+    void reloadSets();
+    void reloadWords();
+    void reloadProgress();
+  };
 
   const progressMap = useMemo(() => {
     const map: Record<string, ProgressRecord> = {};
@@ -90,28 +104,37 @@ export function VocabularyReviewPage() {
     const now = new Date().toISOString();
     const nextState = didRemember ? 'mastered' : 'reviewing';
 
-    if (existing) {
-      await updateProgress(existing.id, {
-        state: nextState,
-        reviewCount: existing.reviewCount + 1,
-        lastReviewedIso: now,
+    try {
+      if (existing) {
+        await updateProgress(existing.id, {
+          state: nextState,
+          reviewCount: existing.reviewCount + 1,
+          lastReviewedIso: now,
+        });
+      } else {
+        await createProgress({
+          id: word.id,
+          wordId: word.id,
+          state: nextState,
+          favorite: false,
+          reviewCount: 1,
+          lastReviewedIso: now,
+        });
+      }
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Không thể lưu kết quả ôn tập',
+        description: err instanceof Error ? err.message : 'Đã xảy ra lỗi.',
       });
-    } else {
-      await createProgress({
-        id: word.id,
-        wordId: word.id,
-        state: nextState,
-        favorite: false,
-        reviewCount: 1,
-        lastReviewedIso: now,
-      });
+      return;
     }
 
     const totalRemembered = remembered + (didRemember ? 1 : 0);
     const totalForgotten = forgotten + (didRemember ? 0 : 1);
 
     pushAuditLog({
-      actor: user.name,
+      actor: user?.name ?? 'Người dùng',
       actorRole: 'STUDENT',
       action: 'update',
       entity: 'Vocabulary word',
@@ -166,7 +189,7 @@ export function VocabularyReviewPage() {
         <ErrorState
           title="Không thể tải dữ liệu ôn tập"
           description={error}
-          onRetry={() => void reload()}
+          onRetry={handleRetry}
         />
       ) : stage === 'setup' ? (
         <Card className="mx-auto max-w-xl">

@@ -125,6 +125,9 @@ const PERMISSIONS: PermissionRow[] = [
 
 export function RoleManagementPage() {
   const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { showToast } = useToast();
   const { items, isLoading, error, reload, update } = useCollection(userRepository);
 
@@ -168,8 +171,8 @@ export function RoleManagementPage() {
     const previousRole = selectedUser.role;
     await update(selectedUser.id, { role: selectedRole });
     pushAuditLog({
-      actor: currentAdmin.name,
-      actorRole,
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'role_change',
       entity: 'Người dùng',
       entityId: selectedUser.id,

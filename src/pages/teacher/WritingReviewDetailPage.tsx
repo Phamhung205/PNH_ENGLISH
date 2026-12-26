@@ -16,13 +16,11 @@ import {
 } from '@/components/ui';
 import type { BadgeVariant } from '@/components/ui';
 import { useCollection } from '@/hooks/useCollection';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/useToast';
 import { essayRepository, pushAuditLog, writingTaskRepository } from '@/repositories';
 import { WRITING_STATUS_LABELS } from '@/types';
 import type { WritingStatus } from '@/types';
-
-const TEACHER_ID = 'tea-01';
-const TEACHER_NAME = 'ThS. Trần Hoàng Nam';
 
 const STATUS_VARIANTS: Record<WritingStatus, BadgeVariant> = {
   draft: 'default',
@@ -41,6 +39,10 @@ export function WritingReviewDetailPage() {
   const { essayId } = useParams<{ essayId: string }>();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user, role } = useAuth();
+  const teacherId = user?.id ?? '';
+  const teacherName = user?.name ?? 'Người dùng';
+  const actorRoleLabel = role === 'ADMIN' ? 'Quản trị viên' : 'Giảng viên';
 
   const essays = useCollection(essayRepository);
   const tasks = useCollection(writingTaskRepository);
@@ -96,14 +98,14 @@ export function WritingReviewDetailPage() {
         teacherReview: {
           score: parsed,
           feedback: feedback.trim(),
-          reviewerId: TEACHER_ID,
-          reviewerName: TEACHER_NAME,
+          reviewerId: teacherId,
+          reviewerName: teacherName,
           reviewedAt: new Date().toISOString(),
         },
       });
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'grade',
         entity: 'Bài viết Writing',
         entityId: essay.id,

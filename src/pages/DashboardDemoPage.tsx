@@ -14,7 +14,7 @@ import {
   SunMoon,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { PageHeader, RoleSwitcher } from '@/components/common';
+import { PageHeader } from '@/components/common';
 import {
   Avatar,
   AvatarGroup,
@@ -50,7 +50,7 @@ import {
   DEMO_AVATAR_TEAM,
   DEMO_LAYOUT_MODULES,
   type DemoModuleRow,
-} from '@/mock/demoData';
+} from '@/pages/design-system/demoData';
 
 const PAGE_SIZE = 5;
 
@@ -81,6 +81,11 @@ export function DashboardDemoPage() {
     const start = (currentPage - 1) * PAGE_SIZE;
     return DEMO_LAYOUT_MODULES.slice(start, start + PAGE_SIZE);
   }, [currentPage]);
+
+  // All hooks must run before any early return.
+  if (!user || !role || !activeClass) {
+    return null;
+  }
 
   const moduleColumns: TableColumn<DemoModuleRow>[] = [
     {
@@ -195,8 +200,6 @@ export function DashboardDemoPage() {
             },
           ]}
         />
-
-        <RoleSwitcher compact />
       </div>
 
       {activeTab === 'layout' ? (
@@ -207,7 +210,7 @@ export function DashboardDemoPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Tài khoản Mock hiện tại
+                    Tài khoản hiện tại
                   </p>
                   <p className="mt-1 font-display text-base font-semibold text-slate-900 dark:text-white">
                     {user.name}
@@ -310,7 +313,7 @@ export function DashboardDemoPage() {
               >
                 <CardTitle>Kiểm thử điều hướng các trang trong Global Layout</CardTitle>
                 <CardDescription>
-                  Thử chuyển vai trò STUDENT / TEACHER / ADMIN ở góc trên để quan sát menu Sidebar thay đổi và bấm mở từng route bên dưới.
+                  Thử mở từng route bên dưới để kiểm tra điều hướng trong Global Layout.
                 </CardDescription>
               </CardHeader>
 

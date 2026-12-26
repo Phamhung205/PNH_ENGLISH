@@ -1,4 +1,4 @@
-import { uid } from '@/repositories/mockStore';
+import { uid } from '@/utils/id';
 import { ABC_LABELS, DEFAULT_LEVEL, DEFAULT_WRITING_RUBRIC, getQuestionTypeMeta } from '../constants';
 import type {
   A2Level,

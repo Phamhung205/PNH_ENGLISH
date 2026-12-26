@@ -2,105 +2,214 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react';
 import { STORAGE_KEYS } from '@/config/constants';
-import { MOCK_CLASSES } from '@/mock/classes';
-import { MOCK_NOTIFICATIONS } from '@/mock/notifications';
-import { MOCK_USERS } from '@/mock/users';
-import type { Classroom, NotificationItem, UserProfile, UserRole } from '@/types';
+import { classService } from '@/services/userService';
+import { notificationService } from '@/services/notificationService';
+import { authService, registerAuthHandlers, type LoginCredentials } from '@/services/authService';
+import { describeApiError } from '@/services/apiClient';
+import type {
+  Classroom,
+  NotificationItem,
+  UserProfile,
+  UserRole,
+} from '@/types';
+
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
+
+export type ClassesStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 interface AuthContextValue {
-  user: UserProfile;
-  role: UserRole;
-  switchRole: (role: UserRole) => void;
+  status: AuthStatus;
+  isAuthenticated: boolean;
+  user: UserProfile | null;
+  role: UserRole | null;
+  login: (credentials: LoginCredentials) => Promise<UserProfile>;
+  logout: () => Promise<void>;
+
   classes: Classroom[];
-  activeClass: Classroom;
+  classesStatus: ClassesStatus;
+  classesError: string | null;
+  reloadClasses: () => Promise<void>;
+  activeClass: Classroom | null;
   setActiveClassId: (classId: string) => void;
+
   notifications: NotificationItem[];
+  notificationsStatus: ClassesStatus;
   unreadCount: number;
+  reloadNotifications: () => Promise<void>;
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-function getInitialRole(): UserRole {
-  if (typeof window === 'undefined') return 'STUDENT';
-  const stored = window.localStorage.getItem(STORAGE_KEYS.activeRole);
-  if (stored === 'STUDENT' || stored === 'TEACHER' || stored === 'ADMIN') {
-    return stored;
-  }
-  return 'STUDENT';
-}
-
-function getInitialClassId(): string {
-  if (typeof window === 'undefined') return MOCK_CLASSES[0].id;
-  const stored = window.localStorage.getItem(STORAGE_KEYS.activeClassId);
-  if (stored && MOCK_CLASSES.some((item) => item.id === stored)) {
-    return stored;
-  }
-  return MOCK_CLASSES[0].id;
+function getInitialClassId(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(STORAGE_KEYS.activeClassId);
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<UserRole>(getInitialRole);
-  const [activeClassId, setActiveClassIdState] = useState<string>(getInitialClassId);
-  const [notifications, setNotifications] =
-    useState<NotificationItem[]>(MOCK_NOTIFICATIONS);
+  const [status, setStatus] = useState<AuthStatus>('loading');
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [classes, setClasses] = useState<Classroom[]>([]);
+  const [classesStatus, setClassesStatus] = useState<ClassesStatus>('idle');
+  const [classesError, setClassesError] = useState<string | null>(null);
+  const [activeClassId, setActiveClassIdState] = useState<string | null>(getInitialClassId);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [notificationsStatus, setNotificationsStatus] = useState<ClassesStatus>('idle');
 
-  const switchRole = useCallback((nextRole: UserRole) => {
-    setRole(nextRole);
-    window.localStorage.setItem(STORAGE_KEYS.activeRole, nextRole);
+  const applySessionUser = useCallback((nextUser: UserProfile | null) => {
+    setUser(nextUser);
+    setStatus(nextUser ? 'authenticated' : 'unauthenticated');
   }, []);
+
+  const loadClasses = useCallback(async () => {
+    setClassesStatus('loading');
+    setClassesError(null);
+    try {
+      const result = await classService.listMine();
+      setClasses(result);
+      setClassesStatus('ready');
+      setActiveClassIdState((prev) => {
+        if (prev && result.some((cls) => cls.id === prev)) return prev;
+        const first = result[0]?.id ?? null;
+        if (first) window.localStorage.setItem(STORAGE_KEYS.activeClassId, first);
+        else window.localStorage.removeItem(STORAGE_KEYS.activeClassId);
+        return first;
+      });
+    } catch (err) {
+      setClasses([]);
+      setClassesStatus('error');
+      setClassesError(describeApiError(err));
+    }
+  }, []);
+
+  const loadNotifications = useCallback(async () => {
+    setNotificationsStatus('loading');
+    try {
+      const result = await notificationService.list();
+      setNotifications(result);
+      setNotificationsStatus('ready');
+    } catch {
+      setNotifications([]);
+      setNotificationsStatus('error');
+    }
+  }, []);
+
+  const bootstrap = useCallback(async () => {
+    setStatus('loading');
+    const sessionUser = await authService.me();
+    if (!sessionUser) {
+      // No valid session (or backend unreachable during validation).
+      applySessionUser(null);
+      return;
+    }
+    applySessionUser(sessionUser);
+    void loadClasses();
+    void loadNotifications();
+  }, [applySessionUser, loadClasses, loadNotifications]);
+
+  useEffect(() => {
+    registerAuthHandlers(() => {
+      // Access token rejected even after refresh attempt -> drop session.
+      setUser(null);
+      setStatus('unauthenticated');
+      setClasses([]);
+      setNotifications([]);
+    });
+    void bootstrap();
+  }, [bootstrap]);
+
+  const login = useCallback(
+    async (credentials: LoginCredentials) => {
+      const { user: nextUser } = await authService.login(credentials);
+      applySessionUser(nextUser);
+      void loadClasses();
+      void loadNotifications();
+      return nextUser;
+    },
+    [applySessionUser, loadClasses, loadNotifications]
+  );
+
+  const logout = useCallback(async () => {
+    await authService.logout();
+    applySessionUser(null);
+    setClasses([]);
+    setClassesStatus('idle');
+    setNotifications([]);
+    setNotificationsStatus('idle');
+    setActiveClassIdState(null);
+    window.localStorage.removeItem(STORAGE_KEYS.activeClassId);
+  }, [applySessionUser]);
 
   const setActiveClassId = useCallback((classId: string) => {
     setActiveClassIdState(classId);
     window.localStorage.setItem(STORAGE_KEYS.activeClassId, classId);
   }, []);
 
+  const activeClass = useMemo(
+    () => classes.find((cls) => cls.id === activeClassId) ?? classes[0] ?? null,
+    [classes, activeClassId]
+  );
+
   const markNotificationRead = useCallback((id: string) => {
     setNotifications((prev) =>
       prev.map((item) => (item.id === id ? { ...item, read: true } : item))
     );
+    void notificationService.markRead(id).catch(() => undefined);
   }, []);
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+    void notificationService.markAllRead().catch(() => undefined);
   }, []);
-
-  const activeClass = useMemo(
-    () => MOCK_CLASSES.find((cls) => cls.id === activeClassId) ?? MOCK_CLASSES[0],
-    [activeClassId]
-  );
 
   const unreadCount = useMemo(
     () => notifications.filter((item) => !item.read).length,
     [notifications]
   );
 
-  const value = useMemo(
+  const value = useMemo<AuthContextValue>(
     () => ({
-      user: MOCK_USERS[role],
-      role,
-      switchRole,
-      classes: MOCK_CLASSES,
+      status,
+      isAuthenticated: status === 'authenticated',
+      user,
+      role: user?.role ?? null,
+      login,
+      logout,
+      classes,
+      classesStatus,
+      classesError,
+      reloadClasses: loadClasses,
       activeClass,
       setActiveClassId,
       notifications,
+      notificationsStatus,
       unreadCount,
+      reloadNotifications: loadNotifications,
       markNotificationRead,
       markAllNotificationsRead,
     }),
     [
-      role,
-      switchRole,
+      status,
+      user,
+      login,
+      logout,
+      classes,
+      classesStatus,
+      classesError,
+      loadClasses,
       activeClass,
       setActiveClassId,
       notifications,
+      notificationsStatus,
       unreadCount,
+      loadNotifications,
       markNotificationRead,
       markAllNotificationsRead,
     ]

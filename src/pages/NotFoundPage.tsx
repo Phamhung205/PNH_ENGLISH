@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 export function NotFoundPage() {
   const navigate = useNavigate();
   const { role } = useAuth();
-  const home = getRoleHome(role);
+  const home = role ? getRoleHome(role) : '/login';
 
   return (
     <div className="py-10">

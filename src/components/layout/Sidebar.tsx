@@ -18,8 +18,8 @@ export function Sidebar() {
     closeMobileDrawer,
   } = useLayout();
 
-  const navGroups = getNavigationForRole(role);
-  const roleMeta = ROLE_META[role];
+  const navGroups = role ? getNavigationForRole(role) : [];
+  const roleMeta = role ? ROLE_META[role] : null;
 
   useEffect(() => {
     if (!mobileDrawerOpen) return;
@@ -83,7 +83,7 @@ export function Sidebar() {
 
       {/* Bottom role status & desktop collapse button */}
       <div className="shrink-0 space-y-2.5 border-t border-slate-200/80 p-3 dark:border-slate-800/80">
-        {!isCollapsed && (
+        {!isCollapsed && roleMeta && (
           <div className="flex items-center justify-between rounded-lg bg-slate-100/70 px-3 py-2 dark:bg-slate-900/60">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
               Vai trò

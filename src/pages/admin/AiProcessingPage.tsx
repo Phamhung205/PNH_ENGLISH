@@ -22,6 +22,7 @@ import {
   Tabs,
 } from '@/components/ui';
 import type { BadgeVariant, TableColumn } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import { aiJobRepository, pushAuditLog } from '@/repositories';
@@ -33,7 +34,6 @@ import {
   type AiJobType,
 } from '@/types';
 
-const ADMIN_NAME = 'Lê Thảo Vy';
 const PAGE_SIZE = 8;
 
 const STATUS_META: Record<AiJobStatus, { label: string; variant: BadgeVariant }> = {
@@ -64,6 +64,10 @@ function formatDateTime(iso: string): string {
 
 export function AiProcessingPage() {
   const { showToast } = useToast();
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { items, isLoading, error, reload, update, remove } = useCollection(aiJobRepository, {
     sort: (a, b) => b.submittedAt.localeCompare(a.submittedAt),
   });
@@ -103,8 +107,8 @@ export function AiProcessingPage() {
       retryCount: job.retryCount + 1,
     });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'AI Job',
       entityId: job.id,
@@ -118,8 +122,8 @@ export function AiProcessingPage() {
     const job = pendingDelete;
     await remove(job.id);
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'delete',
       entity: 'AI Job',
       entityId: job.id,

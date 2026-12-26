@@ -28,13 +28,12 @@ import {
   Tabs,
 } from '@/components/ui';
 import type { BadgeVariant, TableColumn } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import { classRepository, examRepository, pushAuditLog, questionRepository, uid } from '@/repositories';
 import { getExamPhase, type Exam } from '@/types';
 
-const ADMIN_ID = 'adm-01';
-const ADMIN_NAME = 'Lê Thảo Vy';
 const PAGE_SIZE = 6;
 
 const STATUS_META: Record<Exam['status'], { label: string; variant: BadgeVariant }> = {
@@ -121,6 +120,11 @@ function toForm(exam: Exam): ExamFormState {
 
 export function ExamManagementPage() {
   const { showToast } = useToast();
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorId = currentAdmin?.id ?? '';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { items, isLoading, error, reload, create, update, remove } = useCollection(examRepository, {
     sort: (a, b) => b.createdAt.localeCompare(a.createdAt),
   });
@@ -255,8 +259,8 @@ export function ExamManagementPage() {
     if (editTarget) {
       await update(editTarget.id, payload);
       pushAuditLog({
-        actor: ADMIN_NAME,
-        actorRole: 'ADMIN',
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'update',
         entity: 'Đề thi',
         entityId: editTarget.id,
@@ -268,15 +272,15 @@ export function ExamManagementPage() {
       const exam: Exam = {
         id,
         ...payload,
-        createdBy: ADMIN_ID,
-        createdByName: ADMIN_NAME,
+        createdBy: actorId,
+        createdByName: actorName,
         createdAt: now,
         status: 'draft',
       };
       await create(exam);
       pushAuditLog({
-        actor: ADMIN_NAME,
-        actorRole: 'ADMIN',
+        actor: actorName,
+        actorRole: actorRoleLabel,
         action: 'create',
         entity: 'Đề thi',
         entityId: id,
@@ -290,8 +294,8 @@ export function ExamManagementPage() {
   const changeStatus = async (exam: Exam, status: Exam['status']) => {
     await update(exam.id, { status });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'Đề thi',
       entityId: exam.id,
@@ -309,8 +313,8 @@ export function ExamManagementPage() {
     const exam = pendingDelete;
     await remove(exam.id);
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'delete',
       entity: 'Đề thi',
       entityId: exam.id,

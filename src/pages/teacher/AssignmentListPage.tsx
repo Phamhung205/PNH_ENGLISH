@@ -17,6 +17,7 @@ import {
 import type { BadgeVariant, TableColumn } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
 import { useCollection } from '@/hooks/useCollection';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   classRepository,
   examRepository,
@@ -26,8 +27,6 @@ import {
 } from '@/repositories';
 import { WRITING_TYPE_LABELS } from '@/types';
 import type { Quiz } from '@/types';
-
-const TEACHER_NAME = 'ThS. Trần Hoàng Nam';
 
 type AssignmentKind = 'quiz' | 'exam' | 'writing';
 
@@ -70,6 +69,9 @@ interface AssignmentRow {
 export function AssignmentListPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user, role } = useAuth();
+  const teacherName = user?.name ?? 'Người dùng';
+  const actorRoleLabel = role === 'ADMIN' ? 'Quản trị viên' : 'Giảng viên';
 
   const quizzes = useCollection(quizRepository);
   const exams = useCollection(examRepository);
@@ -181,8 +183,8 @@ export function AssignmentListPage() {
         await tasks.update(editRow.key, { title: editTitle.trim(), prompt: editDescription.trim() });
       }
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'update',
         entity: KIND_LABELS[editRow.kind],
         entityId: editRow.key,
@@ -204,8 +206,8 @@ export function AssignmentListPage() {
       else await tasks.remove(deleteRow.key);
 
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'delete',
         entity: KIND_LABELS[deleteRow.kind],
         entityId: deleteRow.key,

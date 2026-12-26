@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -30,8 +30,9 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
-import { getStudentsOfClass } from '@/mock/people';
 import { classRepository, pushAuditLog, uid, userRepository } from '@/repositories';
+import { describeApiError } from '@/services/apiClient';
+import { classService } from '@/services/userService';
 import type { ManagedClass, ManagedUser } from '@/types';
 
 interface ClassForm {
@@ -54,6 +55,9 @@ const EMPTY_FORM: ClassForm = {
 
 export function ClassManagementPage() {
   const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { showToast } = useToast();
   const classes = useCollection(classRepository);
   const teachers = useCollection(userRepository);
@@ -68,6 +72,9 @@ export function ClassManagementPage() {
   const [saving, setSaving] = useState(false);
 
   const [studentsClass, setStudentsClass] = useState<ManagedClass | null>(null);
+  const [students, setStudents] = useState<ManagedUser[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [studentsError, setStudentsError] = useState<string | null>(null);
   const [assignClass, setAssignClass] = useState<ManagedClass | null>(null);
   const [assignTeacherId, setAssignTeacherId] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ManagedClass | null>(null);
@@ -95,6 +102,35 @@ export function ClassManagementPage() {
       setForm((prev) => ({ ...prev, semester: classes.items[0].semester }));
     }
   }, [classes.items, form.semester]);
+
+  useEffect(() => {
+    if (!studentsClass) {
+      setStudents([]);
+      setStudentsError(null);
+      setStudentsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setStudentsLoading(true);
+    setStudentsError(null);
+    classService
+      .listStudents(studentsClass.id)
+      .then((result) => {
+        if (!cancelled) setStudents(result);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setStudents([]);
+          setStudentsError(describeApiError(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setStudentsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [studentsClass]);
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -156,8 +192,8 @@ export function ClassManagementPage() {
           instructor: instructor?.name ?? editing.instructor,
         });
         pushAuditLog({
-          actor: currentAdmin.name,
-          actorRole,
+          actor: actorName,
+          actorRole: actorRoleLabel,
           action: 'update',
           entity: 'Lớp học',
           entityId: editing.id,
@@ -180,8 +216,8 @@ export function ClassManagementPage() {
         };
         await classes.create(newClass);
         pushAuditLog({
-          actor: currentAdmin.name,
-          actorRole,
+          actor: actorName,
+          actorRole: actorRoleLabel,
           action: 'create',
           entity: 'Lớp học',
           entityId: newClass.id,
@@ -199,8 +235,8 @@ export function ClassManagementPage() {
     const nextArchived = !target.archived;
     await classes.update(target.id, { archived: nextArchived });
     pushAuditLog({
-      actor: currentAdmin.name,
-      actorRole,
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'Lớp học',
       entityId: target.id,
@@ -225,8 +261,8 @@ export function ClassManagementPage() {
       instructorId: teacher.id,
     });
     pushAuditLog({
-      actor: currentAdmin.name,
-      actorRole,
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'Lớp học',
       entityId: assignClass.id,
@@ -245,8 +281,8 @@ export function ClassManagementPage() {
     const target = deleteTarget;
     await classes.remove(target.id);
     pushAuditLog({
-      actor: currentAdmin.name,
-      actorRole,
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'delete',
       entity: 'Lớp học',
       entityId: target.id,
@@ -370,7 +406,7 @@ export function ClassManagementPage() {
     },
   ];
 
-  const studentsOfSelected: ManagedUser[] = studentsClass ? getStudentsOfClass(studentsClass.id) : [];
+  const studentsOfSelected: ManagedUser[] = studentsClass ? students : [];
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -539,7 +575,23 @@ export function ClassManagementPage() {
         description={studentsClass ? `${studentsClass.code} · ${studentsClass.name}` : ''}
         size="lg"
       >
-        {studentsOfSelected.length === 0 ? (
+        {studentsLoading ? (
+          <TableSkeleton rows={4} />
+        ) : studentsError ? (
+          <ErrorState
+            description={studentsError}
+            onRetry={() => {
+              if (!studentsClass) return;
+              setStudentsLoading(true);
+              setStudentsError(null);
+              classService
+                .listStudents(studentsClass.id)
+                .then(setStudents)
+                .catch((err) => setStudentsError(describeApiError(err)))
+                .finally(() => setStudentsLoading(false));
+            }}
+          />
+        ) : studentsOfSelected.length === 0 ? (
           <EmptyState
             icon={<GraduationCap className="h-6 w-6" />}
             title="Lớp chưa có sinh viên"
@@ -574,7 +626,7 @@ export function ClassManagementPage() {
         title="Xóa lớp học phần"
         description={
           deleteTarget
-            ? `Lớp "${deleteTarget.code} — ${deleteTarget.name}" sẽ bị xóa khỏi hệ thống. Hành động này không thể hoàn tác trong phiên demo.`
+            ? `Lớp "${deleteTarget.code} — ${deleteTarget.name}" sẽ bị xóa khỏi hệ thống. Hành động này không thể hoàn tác.`
             : ''
         }
         confirmLabel="Xóa lớp"

@@ -1,4 +1,4 @@
-import { getStudentDashboardMock } from '@/mock/studentDashboard';
+import { apiClient } from '@/services/apiClient';
 import type { StudentDashboardDto } from '@/types/dashboard';
 
 export interface IDashboardRepository {
@@ -10,56 +10,43 @@ export interface IDashboardRepository {
   resetStudentDashboard(classId: string): Promise<StudentDashboardDto>;
 }
 
-const STORAGE_PREFIX = 'english_hub_mock_dashboard_v1_';
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-}
-
 /**
- * Local Mock implementation of IDashboardRepository.
- * Replace this class with an ApiDashboardRepository (ASP.NET Core Web API) in Phase 2.
+ * Backend implementation of IDashboardRepository (ASP.NET Core Web API).
+ * Endpoints (conventional, to be confirmed with the backend contract):
+ *   GET    /dashboard/student?classId={id}
+ *   PUT    /dashboard/student            body: { classId, data }
+ *   DELETE /dashboard/student?classId={id}  -> returns fresh dashboard
+ * Errors propagate to the caller so the UI shows a real connection error
+ * instead of fabricated dashboard data.
  */
-class MockDashboardRepository implements IDashboardRepository {
+class ApiDashboardRepository implements IDashboardRepository {
   async fetchStudentDashboard(classId: string): Promise<StudentDashboardDto> {
-    await delay(180);
-    if (typeof window !== 'undefined') {
-      const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${classId}`);
-      if (raw) {
-        try {
-          return JSON.parse(raw) as StudentDashboardDto;
-        } catch {
-          window.localStorage.removeItem(`${STORAGE_PREFIX}${classId}`);
-        }
-      }
+    const dashboard = await apiClient.get<StudentDashboardDto>('/dashboard/student', {
+      query: { classId },
+    });
+    if (!dashboard) {
+      throw new Error('Máy chủ không trả về dữ liệu Dashboard cho lớp đã chọn.');
     }
-    return getStudentDashboardMock(classId);
+    return dashboard;
   }
 
   async saveStudentDashboard(
     classId: string,
     data: StudentDashboardDto
   ): Promise<StudentDashboardDto> {
-    await delay(90);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(
-        `${STORAGE_PREFIX}${classId}`,
-        JSON.stringify(data)
-      );
-    }
-    return data;
+    return apiClient.put<StudentDashboardDto>('/dashboard/student', { classId, data });
   }
 
   async resetStudentDashboard(classId: string): Promise<StudentDashboardDto> {
-    await delay(120);
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem(`${STORAGE_PREFIX}${classId}`);
+    const dashboard = await apiClient.delete<StudentDashboardDto>('/dashboard/student', {
+      query: { classId },
+    });
+    if (!dashboard) {
+      // Some backends return 204; re-fetch as a fallback.
+      return this.fetchStudentDashboard(classId);
     }
-    return getStudentDashboardMock(classId);
+    return dashboard;
   }
 }
 
-export const dashboardRepository: IDashboardRepository =
-  new MockDashboardRepository();
+export const dashboardRepository: IDashboardRepository = new ApiDashboardRepository();

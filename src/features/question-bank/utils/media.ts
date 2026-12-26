@@ -1,5 +1,5 @@
 import type { MediaKind, MediaRef } from '../types';
-import { uid } from '@/repositories/mockStore';
+import { uid } from '@/utils/id';
 
 export const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp';
 export const AUDIO_ACCEPT = 'audio/mpeg,audio/wav,audio/x-wav,audio/mp3';
@@ -42,9 +42,9 @@ function readAsDataUrl(file: File): Promise<string> {
 }
 
 /**
- * Chuyển File thành MediaRef cho môi trường mock.
- * - Ảnh: dùng data URL (nhỏ, lưu được vào localStorage).
- * - Audio: dùng object URL chỉ sống trong phiên (tránh nhồi tệp lớn vào localStorage).
+ * Chuyển File thành MediaRef để đính kèm vào câu hỏi.
+ * - Ảnh: dùng data URL (nhỏ, có thể gửi trực tiếp lên Backend).
+ * - Audio: dùng object URL chỉ sống trong phiên (tránh nhồi tệp lớn vào payload).
  */
 export async function fileToMediaRef(
   file: File,

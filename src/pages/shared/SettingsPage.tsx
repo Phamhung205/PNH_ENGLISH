@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, Globe, Monitor, Palette, Save } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/common';
-import { Button, Card, Select } from '@/components/ui';
+import { Button, Card, EmptyState, ErrorState, Select } from '@/components/ui';
 import { ThemeSelector } from '@/components/common/ThemeSelector';
 import { useToast } from '@/hooks/useToast';
+import { settingsService } from '@/services/systemService';
+import { describeApiError } from '@/services/apiClient';
 import { cn } from '@/utils/cn';
+import type { SystemSettings } from '@/types';
 
 interface ToggleRowProps {
   label: string;
@@ -41,13 +44,65 @@ function ToggleRow({ label, description, checked, onChange }: ToggleRowProps) {
   );
 }
 
+type LoadState = 'loading' | 'ready' | 'error';
+
 export function SettingsPage() {
   const { showToast } = useToast();
-  const [email, setEmail] = useState(true);
-  const [push, setPush] = useState(false);
-  const [reminder, setReminder] = useState(true);
-  const [digest, setDigest] = useState(true);
+  const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [settings, setSettings] = useState<SystemSettings | null>(null);
+  const [saving, setSaving] = useState(false);
   const [language, setLanguage] = useState('vi');
+
+  const load = async () => {
+    setLoadState('loading');
+    setLoadError(null);
+    try {
+      const data = await settingsService.getSystem();
+      setSettings(data);
+      setLoadState('ready');
+    } catch (err) {
+      setSettings(null);
+      setLoadError(describeApiError(err));
+      setLoadState('error');
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const prefs = settings?.notificationPrefs;
+
+  const updatePref = (key: keyof NonNullable<SystemSettings['notificationPrefs']>, value: boolean) => {
+    setSettings((prev) =>
+      prev
+        ? {
+            ...prev,
+            notificationPrefs: { ...prev.notificationPrefs, [key]: value },
+          }
+        : prev
+    );
+  };
+
+  const handleSave = async () => {
+    if (!settings) return;
+    setSaving(true);
+    try {
+      const updated = await settingsService.updateSystem(settings);
+      setSettings(updated);
+      showToast({ variant: 'success', title: 'Đã lưu tùy chọn thông báo' });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Không thể lưu tùy chọn',
+        description: describeApiError(err),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -57,7 +112,9 @@ export function SettingsPage() {
         actions={
           <Button
             leftIcon={<Save className="h-4 w-4" />}
-            onClick={() => showToast({ variant: 'success', title: 'Đã lưu tùy chọn' })}
+            loading={saving}
+            disabled={loadState !== 'ready' || !settings}
+            onClick={() => void handleSave()}
           >
             Lưu tùy chọn
           </Button>
@@ -85,7 +142,7 @@ export function SettingsPage() {
           </div>
           <div className="mt-4 flex items-center gap-2.5 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
             <Monitor className="h-3.5 w-3.5" />
-            Lựa chọn được lưu trong localStorage và áp dụng tức thì.
+            Lựa chọn theme được lưu trong localStorage và áp dụng tức thì.
           </div>
         </Card>
 
@@ -115,6 +172,9 @@ export function SettingsPage() {
               options={[{ value: 'gmt7', label: 'Asia/Ho_Chi_Minh (GMT+7)' }]}
             />
           </div>
+          <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">
+            Các tùy chọn khu vực hiện áp dụng trên phiên làm việc này.
+          </p>
         </Card>
 
         <Card padding="lg" className="lg:col-span-2">
@@ -124,32 +184,50 @@ export function SettingsPage() {
             </span>
             <SectionHeader eyebrow="Thông báo" title="Tùy chọn nhận thông báo" as="h3" />
           </div>
-          <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
-            <ToggleRow
-              label="Email thông báo"
-              description="Nhận email khi có bài tập mới hoặc phản hồi từ giảng viên."
-              checked={email}
-              onChange={setEmail}
-            />
-            <ToggleRow
-              label="Thông báo đẩy (Push)"
-              description="Hiển thị thông báo tức thời trên trình duyệt."
-              checked={push}
-              onChange={setPush}
-            />
-            <ToggleRow
-              label="Nhắc hạn nộp bài"
-              description="Nhắc trước 24 giờ khi bài tập sắp đến hạn."
-              checked={reminder}
-              onChange={setReminder}
-            />
-            <ToggleRow
-              label="Bản tin tuần"
-              description="Tổng hợp tiến độ và thành tích học tập mỗi tuần."
-              checked={digest}
-              onChange={setDigest}
-            />
-          </div>
+          {loadState === 'loading' ? (
+            <div className="mt-4">
+              <EmptyState
+                icon={<Bell className="h-6 w-6" />}
+                title="Đang tải tùy chọn thông báo"
+                description="Cấu hình thông báo đang được tải từ hệ thống."
+              />
+            </div>
+          ) : loadState === 'error' ? (
+            <div className="mt-4">
+              <ErrorState
+                title="Không thể tải tùy chọn thông báo"
+                description={loadError ?? 'Đã xảy ra lỗi khi kết nối máy chủ.'}
+                onRetry={() => void load()}
+              />
+            </div>
+          ) : prefs ? (
+            <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              <ToggleRow
+                label="Email thông báo"
+                description="Nhận email khi có bài tập mới hoặc phản hồi từ giảng viên."
+                checked={prefs.emailEnabled}
+                onChange={(value) => updatePref('emailEnabled', value)}
+              />
+              <ToggleRow
+                label="Thông báo đẩy (Push)"
+                description="Hiển thị thông báo tức thời trên trình duyệt."
+                checked={prefs.pushEnabled}
+                onChange={(value) => updatePref('pushEnabled', value)}
+              />
+              <ToggleRow
+                label="Nhắc hạn nộp bài"
+                description="Nhắc trước 24 giờ khi bài tập sắp đến hạn."
+                checked={prefs.assignmentReminder}
+                onChange={(value) => updatePref('assignmentReminder', value)}
+              />
+              <ToggleRow
+                label="Bản tin tuần"
+                description="Tổng hợp tiến độ và thành tích học tập mỗi tuần."
+                checked={prefs.weeklyDigest}
+                onChange={(value) => updatePref('weeklyDigest', value)}
+              />
+            </div>
+          ) : null}
         </Card>
       </div>
     </div>

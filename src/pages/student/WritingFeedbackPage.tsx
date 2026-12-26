@@ -17,6 +17,7 @@ import {
   Card,
   CardSkeleton,
   EmptyState,
+  ErrorState,
   Table,
 } from '@/components/ui';
 import type { TableColumn } from '@/components/ui';
@@ -41,7 +42,12 @@ function formatDateTime(iso?: string): string {
 export function WritingFeedbackPage() {
   const { essayId } = useParams<{ essayId: string }>();
   const navigate = useNavigate();
-  const { items: essays, isLoading } = useCollection(essayRepository);
+  const {
+    items: essays,
+    isLoading,
+    error,
+    reload,
+  } = useCollection(essayRepository);
 
   const essay = useMemo(
     () => essays.find((item) => item.id === essayId) ?? null,
@@ -84,6 +90,19 @@ export function WritingFeedbackPage() {
             <CardSkeleton />
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6 animate-fade-in">
+        <PageHeader title="Phản hồi bài viết" />
+        <ErrorState
+          title="Không thể tải bài viết"
+          description={error}
+          onRetry={() => void reload()}
+        />
       </div>
     );
   }

@@ -21,7 +21,7 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Mock file upload — no real network transfer, tracks selection locally. */
+/** File picker that tracks selection locally; parent decides how to persist. */
 export function FileUpload({ onFiles, accept, hint, className }: FileUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);

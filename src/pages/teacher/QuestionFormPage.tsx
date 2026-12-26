@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
 import { useCollection } from '@/hooks/useCollection';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   bookRepository,
   chapterRepository,
@@ -27,9 +28,6 @@ import {
 } from '@/repositories';
 import { DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from '@/types';
 import type { Difficulty, Question, QuestionOption, QuestionStatus, QuestionType } from '@/types';
-
-const TEACHER_ID = 'tea-01';
-const TEACHER_NAME = 'ThS. Trần Hoàng Nam';
 
 const OPTION_TYPES: QuestionType[] = ['multiple_choice', 'true_false', 'vocabulary', 'grammar', 'reading'];
 
@@ -57,6 +55,10 @@ export function QuestionFormPage() {
   const { questionId } = useParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user, role } = useAuth();
+  const teacherId = user?.id ?? '';
+  const teacherName = user?.name ?? 'Người dùng';
+  const actorRoleLabel = role === 'ADMIN' ? 'Quản trị viên' : 'Giảng viên';
 
   const questionCollection = useCollection(questionRepository);
   const books = useCollection(bookRepository);
@@ -216,14 +218,14 @@ export function QuestionFormPage() {
               version: nextVersion,
               status: targetStatus,
               updatedAt: now,
-              updatedBy: TEACHER_NAME,
+              updatedBy: teacherName,
               note: targetStatus === 'Pending' ? 'Gửi duyệt' : 'Cập nhật',
             },
           ],
         });
         pushAuditLog({
-          actor: TEACHER_NAME,
-          actorRole: 'Giảng viên',
+          actor: teacherName,
+          actorRole: actorRoleLabel,
           action: 'update',
           entity: 'Câu hỏi',
           entityId: editing.id,
@@ -247,8 +249,8 @@ export function QuestionFormPage() {
           tags,
           sourcePage: sourcePage.trim() || undefined,
           status: targetStatus,
-          createdBy: TEACHER_ID,
-          createdByName: TEACHER_NAME,
+          createdBy: teacherId,
+          createdByName: teacherName,
           updatedAt: now,
           version: 1,
           versions: [
@@ -256,7 +258,7 @@ export function QuestionFormPage() {
               version: 1,
               status: targetStatus,
               updatedAt: now,
-              updatedBy: TEACHER_NAME,
+              updatedBy: teacherName,
               note: 'Khởi tạo câu hỏi',
             },
           ],
@@ -266,8 +268,8 @@ export function QuestionFormPage() {
         };
         await questionCollection.create(question);
         pushAuditLog({
-          actor: TEACHER_NAME,
-          actorRole: 'Giảng viên',
+          actor: teacherName,
+          actorRole: actorRoleLabel,
           action: 'create',
           entity: 'Câu hỏi',
           entityId: newId,

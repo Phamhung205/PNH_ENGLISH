@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, Input, RichTextEditor } from '@/components/ui';
-import { uid } from '@/repositories/mockStore';
+import { uid } from '@/utils/id';
 import type { A2ListeningP4, ListeningExtractQuestion, ListeningP4Content } from '../types';
 import { AbcOptionEditor } from '../components/AbcOptionEditor';
 import { AudioUploader } from '../components/AudioUploader';

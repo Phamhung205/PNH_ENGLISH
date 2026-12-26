@@ -22,13 +22,12 @@ import {
   EmptyState,
   ErrorState,
 } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { attemptRepository, questionRepository, quizRepository } from '@/repositories';
 import { QUESTION_TYPE_LABELS } from '@/types';
 import type { AssessmentAttempt, AttemptAnswer, Question } from '@/types';
 import { cn } from '@/utils/cn';
-
-const CURRENT_STUDENT_ID = 'stu-01';
 
 function formatDateTime(iso?: string): string {
   if (!iso) return '—';
@@ -78,6 +77,8 @@ const STATUS_LABELS: Record<AssessmentAttempt['status'], string> = {
 export function QuizResultPage() {
   const { quizId, attemptId } = useParams<{ quizId: string; attemptId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const studentId = user?.id ?? '';
 
   const attempts = useCollection(attemptRepository);
   const quizzes = useCollection(quizRepository);
@@ -119,9 +120,9 @@ export function QuizResultPage() {
   const usedAttempts = useMemo(
     () =>
       attempts.items.filter(
-        (item) => item.kind === 'quiz' && item.refId === quizId && item.studentId === CURRENT_STUDENT_ID
+        (item) => item.kind === 'quiz' && item.refId === quizId && item.studentId === studentId
       ).length,
-    [attempts.items, quizId]
+    [attempts.items, quizId, studentId]
   );
 
   const canRetry = Boolean(

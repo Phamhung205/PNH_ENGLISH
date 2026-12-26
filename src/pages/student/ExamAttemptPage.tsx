@@ -21,17 +21,13 @@ import {
   ErrorState,
   Input,
 } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import { attemptRepository, examRepository, pushAuditLog, questionRepository, uid } from '@/repositories';
 import { QUESTION_TYPE_LABELS } from '@/types';
 import type { AssessmentAttempt, AttemptAnswer, Question, QuestionType } from '@/types';
 import { cn } from '@/utils/cn';
-
-const CURRENT_STUDENT_ID = 'stu-01';
-const CURRENT_STUDENT_NAME = 'Nguyễn Minh Anh';
-const CURRENT_CLASS_ID = 'cls-eng101';
-const CURRENT_CLASS_CODE = 'ENG101-A';
 
 const OPTION_TYPES: QuestionType[] = ['multiple_choice', 'vocabulary', 'grammar', 'reading', 'true_false'];
 const TEXT_TYPES: QuestionType[] = ['fill_blank', 'sentence_transformation'];
@@ -101,6 +97,7 @@ export function ExamAttemptPage() {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user, activeClass } = useAuth();
 
   const {
     items: exams,
@@ -218,10 +215,10 @@ export function ExamAttemptPage() {
       kind: 'exam',
       refId: exam.id,
       title: exam.title,
-      studentId: CURRENT_STUDENT_ID,
-      studentName: CURRENT_STUDENT_NAME,
-      classId: CURRENT_CLASS_ID,
-      classCode: CURRENT_CLASS_CODE,
+      studentId: user?.id ?? '',
+      studentName: user?.name ?? 'Người dùng',
+      classId: activeClass?.id ?? '',
+      classCode: activeClass?.code ?? '',
       questionIds: examQuestions.map((question) => question.id),
       answers: evaluated,
       startedAt,
@@ -238,7 +235,7 @@ export function ExamAttemptPage() {
 
     await createAttempt(attempt);
     pushAuditLog({
-      actor: CURRENT_STUDENT_NAME,
+      actor: user?.name ?? 'Người dùng',
       actorRole: 'STUDENT',
       action: 'create',
       entity: 'assessment_attempt',

@@ -1,19 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Info, Trophy } from 'lucide-react';
 import { PageHeader } from '@/components/common';
 import {
   Avatar,
   Badge,
   Card,
+  CardSkeleton,
   EmptyState,
+  ErrorState,
   Table,
   Tabs,
 } from '@/components/ui';
 import type { TableColumn } from '@/components/ui';
 import { useAuth } from '@/contexts/AuthContext';
-import { MOCK_LEADERBOARD_SNAPSHOTS } from '@/mock/learning';
+import { leaderboardService } from '@/services/leaderboardService';
+import { describeApiError } from '@/services/apiClient';
 import { calculateWeeklyScore } from '@/types';
-import type { LeaderboardEntry } from '@/types';
+import type { LeaderboardEntry, LeaderboardSnapshot } from '@/types';
 import { cn } from '@/utils/cn';
 
 const RANK_STYLES: Record<number, string> = {
@@ -36,13 +39,47 @@ function RankBadge({ rank }: { rank: number }) {
 }
 
 export function LeaderboardPage() {
-  const { activeClass } = useAuth();
+  const {
+    activeClass,
+    classesStatus,
+    classesError,
+    reloadClasses,
+  } = useAuth();
   const [tab, setTab] = useState<string>('current');
 
-  const snapshots = useMemo(
-    () => MOCK_LEADERBOARD_SNAPSHOTS.filter((item) => item.classId === activeClass.id),
-    [activeClass.id]
-  );
+  const [snapshots, setSnapshots] = useState<LeaderboardSnapshot[]>([]);
+  const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+  const [snapshotsError, setSnapshotsError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!activeClass) {
+      setSnapshots([]);
+      setSnapshotsError(null);
+      return;
+    }
+    let alive = true;
+    setSnapshotsLoading(true);
+    setSnapshotsError(null);
+    leaderboardService
+      .listSnapshots(activeClass.id)
+      .then((result) => {
+        if (!alive) return;
+        // Defensive client-side filter in case the backend ignores classId.
+        setSnapshots(result.filter((item) => item.classId === activeClass.id));
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setSnapshots([]);
+        setSnapshotsError(describeApiError(err));
+      })
+      .finally(() => {
+        if (alive) setSnapshotsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeClass, reloadKey]);
 
   const currentSnapshot = useMemo(
     () => snapshots.find((item) => item.id.endsWith('-w0')) ?? snapshots[0] ?? null,
@@ -130,14 +167,57 @@ export function LeaderboardPage() {
       )
     : 0;
 
+  const classesLoading = classesStatus === 'idle' || classesStatus === 'loading';
+
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
         title="Class Leaderboard"
-        description={`Bảng xếp hạng thi đua của lớp ${activeClass.code} · ${activeClass.name}.`}
-        badge={<Badge variant="primary">{activeSnapshot?.weekLabel ?? 'Tuần hiện tại'}</Badge>}
+        description={
+          activeClass
+            ? `Bảng xếp hạng thi đua của lớp ${activeClass.code} · ${activeClass.name}.`
+            : 'Bảng xếp hạng thi đua theo lớp học.'
+        }
+        badge={
+          <Badge variant="primary">
+            {activeSnapshot?.weekLabel ?? 'Tuần hiện tại'}
+          </Badge>
+        }
       />
 
+      {!activeClass ? (
+        classesLoading ? (
+          <div className="space-y-4" aria-busy="true">
+            <CardSkeleton />
+            <CardSkeleton />
+          </div>
+        ) : classesStatus === 'error' ? (
+          <ErrorState
+            title="Không thể tải danh sách lớp học"
+            description={classesError ?? 'Không tải được lớp học của bạn.'}
+            errorCode="CLASSES_ERROR"
+            onRetry={() => void reloadClasses()}
+          />
+        ) : (
+          <EmptyState
+            icon={<Trophy className="h-6 w-6" />}
+            title="Chưa có lớp học"
+            description="Bạn chưa được xếp vào lớp học nào nên chưa có bảng xếp hạng."
+          />
+        )
+      ) : snapshotsLoading ? (
+        <div className="space-y-4" aria-busy="true">
+          <CardSkeleton />
+          <CardSkeleton />
+        </div>
+      ) : snapshotsError ? (
+        <ErrorState
+          title="Không thể tải bảng xếp hạng"
+          description={snapshotsError}
+          errorCode="LEADERBOARD_ERROR"
+          onRetry={() => setReloadKey((key) => key + 1)}
+        />
+      ) : (
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <div className="space-y-4 xl:col-span-9">
           {snapshots.length > 1 && (
@@ -214,6 +294,7 @@ export function LeaderboardPage() {
           </Card>
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -28,7 +28,8 @@ import {
 import type { TableColumn } from '@/components/ui';
 import { useCollection } from '@/hooks/useCollection';
 import { attemptRepository, classRepository, essayRepository, examRepository, quizRepository, writingTaskRepository } from '@/repositories';
-import { getStudentsOfClass } from '@/mock/people';
+import { describeApiError } from '@/services/apiClient';
+import { classService } from '@/services/userService';
 import { ACCOUNT_STATUS_LABELS } from '@/types';
 import type { AccountStatus, ManagedUser } from '@/types';
 
@@ -61,7 +62,32 @@ export function ClassDetailPage() {
     [classes.items, classId]
   );
 
-  const students = useMemo(() => getStudentsOfClass(classId), [classId]);
+  const [students, setStudents] = useState<ManagedUser[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [studentsError, setStudentsError] = useState<string | null>(null);
+
+  const loadStudents = useCallback(async () => {
+    if (!classId) {
+      setStudents([]);
+      setStudentsLoading(false);
+      setStudentsError(null);
+      return;
+    }
+    setStudentsLoading(true);
+    setStudentsError(null);
+    try {
+      setStudents(await classService.listStudents(classId));
+    } catch (err) {
+      setStudentsError(describeApiError(err));
+      setStudents([]);
+    } finally {
+      setStudentsLoading(false);
+    }
+  }, [classId]);
+
+  useEffect(() => {
+    void loadStudents();
+  }, [loadStudents]);
 
   const classAttempts = useMemo(
     () => attempts.items.filter((item) => item.classId === classId),
@@ -100,8 +126,8 @@ export function ClassDetailPage() {
   );
 
   const isLoading =
-    classes.isLoading || attempts.isLoading || essays.isLoading || quizzes.isLoading || exams.isLoading || tasks.isLoading;
-  const error = classes.error || attempts.error || essays.error || quizzes.error || exams.error || tasks.error;
+    classes.isLoading || attempts.isLoading || essays.isLoading || quizzes.isLoading || exams.isLoading || tasks.isLoading || studentsLoading;
+  const error = classes.error || attempts.error || essays.error || quizzes.error || exams.error || tasks.error || studentsError;
 
   const reloadAll = () => {
     void classes.reload();
@@ -110,6 +136,7 @@ export function ClassDetailPage() {
     void quizzes.reload();
     void exams.reload();
     void tasks.reload();
+    void loadStudents();
   };
 
   const studentColumns: TableColumn<StudentRow>[] = [

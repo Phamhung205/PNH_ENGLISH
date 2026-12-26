@@ -34,8 +34,6 @@ import {
 import { AUDIT_ACTION_LABELS, WRITING_STATUS_LABELS } from '@/types';
 import type { WritingStatus } from '@/types';
 
-const TEACHER_ID = 'tea-01';
-
 const WRITING_STATUS_VARIANTS: Record<WritingStatus, BadgeVariant> = {
   draft: 'default',
   submitted: 'warning',
@@ -80,7 +78,7 @@ const QUICK_LINKS = [
 ];
 
 export function TeacherDashboardPage() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
 
   const classes = useCollection(classRepository);
   const questions = useCollection(questionRepository);
@@ -184,7 +182,7 @@ export function TeacherDashboardPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title={`${getGreeting()}, ${user.name}`}
+        title={`${getGreeting()}, ${user?.name ?? 'giảng viên'}`}
         description="Tổng quan lớp học, bài cần chấm và mức độ hoạt động của sinh viên trong học kỳ này."
         badge={<Badge variant="cyan">Học kỳ HK1 · 2026–2027</Badge>}
       />
@@ -415,7 +413,8 @@ export function TeacherDashboardPage() {
       </div>
 
       <p className="text-xs text-slate-400 dark:text-slate-500">
-        Đang đăng nhập với mã giảng viên {TEACHER_ID} · Dữ liệu mô phỏng lưu cục bộ trên trình duyệt.
+        Đang đăng nhập với vai trò {role === 'ADMIN' ? 'Quản trị viên' : 'Giảng viên'}
+        {user?.email ? ` · ${user.email}` : ''}.
       </p>
     </div>
   );

@@ -1,23 +1,46 @@
 import { useState } from 'react';
-import { Building2, GraduationCap, Mail, Save } from 'lucide-react';
+import { GraduationCap, Mail, Save } from 'lucide-react';
 import { PageHeader, SectionHeader, StatTile } from '@/components/common';
-import { Avatar, Badge, Button, Card, Input } from '@/components/ui';
+import { Avatar, Badge, Button, Card, EmptyState, Input } from '@/components/ui';
 import { ROLE_META } from '@/config/constants';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/useToast';
 
+const STATUS_LABELS: Record<'online' | 'offline' | 'busy', string> = {
+  online: 'Đang hoạt động',
+  busy: 'Đang bận',
+  offline: 'Ngoại tuyến',
+};
+
 export function ProfilePage() {
   const { user, role, activeClass, classes } = useAuth();
   const { showToast } = useToast();
-  const [name, setName] = useState(user.name);
-  const [email, setEmail] = useState(user.email);
-  const [phone, setPhone] = useState('0901 234 567');
+  const [name, setName] = useState(user?.name ?? '');
+  const [email, setEmail] = useState(user?.email ?? '');
+  const [phone, setPhone] = useState('');
+
+  if (!user || !role) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Profile"
+          description="Hồ sơ cá nhân, thông tin định danh và lớp học phần đang tham gia."
+        />
+        <EmptyState
+          title="Đang tải hồ sơ"
+          description="Thông tin tài khoản đang được tải từ hệ thống. Vui lòng chờ trong giây lát."
+        />
+      </div>
+    );
+  }
+
+  const meta = ROLE_META[role];
 
   const handleSave = () => {
     showToast({
-      variant: 'success',
-      title: 'Đã lưu hồ sơ',
-      description: 'Thay đổi được lưu cục bộ trên trình duyệt (mock).',
+      variant: 'info',
+      title: 'Chưa thể lưu hồ sơ',
+      description: 'Backend chưa sẵn sàng — thay đổi hiện chỉ tồn tại trên phiên trình duyệt này.',
     });
   };
 
@@ -26,7 +49,7 @@ export function ProfilePage() {
       <PageHeader
         title="Profile"
         description="Hồ sơ cá nhân, thông tin định danh và lớp học phần đang tham gia."
-        badge={<Badge variant={ROLE_META[role].badgeVariant}>{ROLE_META[role].label}</Badge>}
+        badge={<Badge variant={meta.badgeVariant}>{meta.label}</Badge>}
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[320px_1fr]">
@@ -38,8 +61,8 @@ export function ProfilePage() {
             </h3>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{user.department}</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <Badge variant={ROLE_META[role].badgeVariant} dot>
-                {ROLE_META[role].shortLabel}
+              <Badge variant={meta.badgeVariant} dot>
+                {meta.shortLabel}
               </Badge>
               {user.studentCode && <Badge variant="default">{user.studentCode}</Badge>}
             </div>
@@ -52,20 +75,30 @@ export function ProfilePage() {
             </div>
             <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
               <GraduationCap className="h-4 w-4 text-slate-400" />
-              <span>{activeClass.code} · {activeClass.name}</span>
-            </div>
-            <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
-              <Building2 className="h-4 w-4 text-slate-400" />
-              <span>Đại học Quốc gia</span>
+              <span>
+                {activeClass ? `${activeClass.code} · ${activeClass.name}` : 'Chưa có lớp học'}
+              </span>
             </div>
           </dl>
         </Card>
 
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <StatTile label="Lớp đang học" value={classes.length} description="Học phần đang tham gia" />
-            <StatTile label="Mã định danh" value={user.studentCode ?? '—'} description="Mã sinh viên / giảng viên" />
-            <StatTile label="Trạng thái" value="Hoạt động" description="Phiên đăng nhập demo" />
+            <StatTile
+              label="Lớp đang học"
+              value={classes.length}
+              description="Học phần đang tham gia"
+            />
+            <StatTile
+              label="Mã định danh"
+              value={user.studentCode ?? '—'}
+              description="Mã sinh viên / giảng viên"
+            />
+            <StatTile
+              label="Trạng thái"
+              value={STATUS_LABELS[user.status]}
+              description="Tài khoản hiện tại"
+            />
           </div>
 
           <Card padding="lg">

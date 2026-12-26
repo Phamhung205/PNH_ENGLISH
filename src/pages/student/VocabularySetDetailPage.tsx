@@ -43,11 +43,18 @@ export function VocabularySetDetailPage() {
     error: setsError,
     reload: reloadSets,
   } = useCollection(vocabSetRepository);
-  const { items: words, isLoading: wordsLoading } = useCollection(vocabWordRepository);
+  const {
+    items: words,
+    isLoading: wordsLoading,
+    error: wordsError,
+    reload: reloadWords,
+  } = useCollection(vocabWordRepository);
   const {
     items: progressItems,
     create: createProgress,
     update: updateProgress,
+    error: progressError,
+    reload: reloadProgress,
   } = useCollection(vocabProgressRepository);
 
   const set = useMemo(() => sets.find((item) => item.id === setId) ?? null, [sets, setId]);
@@ -69,30 +76,46 @@ export function VocabularySetDetailPage() {
   }, [progressItems]);
 
   const isLoading = setsLoading || wordsLoading;
+  const loadError = setsError ?? wordsError ?? progressError;
+
+  const handleRetry = () => {
+    void reloadSets();
+    void reloadWords();
+    void reloadProgress();
+  };
 
   const toggleFavorite = async (word: VocabWord) => {
     const existing = progressMap[word.id];
     const now = new Date().toISOString();
-    if (existing) {
-      await updateProgress(existing.id, { favorite: !existing.favorite });
+    try {
+      if (existing) {
+        await updateProgress(existing.id, { favorite: !existing.favorite });
+        showToast({
+          variant: 'success',
+          title: existing.favorite ? 'Đã bỏ yêu thích' : 'Đã thêm vào yêu thích',
+          description: word.word,
+        });
+      } else {
+        await createProgress({
+          id: word.id,
+          wordId: word.id,
+          state: 'new',
+          favorite: true,
+          reviewCount: 0,
+          lastReviewedIso: now,
+        });
+        showToast({ variant: 'success', title: 'Đã thêm vào yêu thích', description: word.word });
+      }
+    } catch (err) {
       showToast({
-        variant: 'success',
-        title: existing.favorite ? 'Đã bỏ yêu thích' : 'Đã thêm vào yêu thích',
-        description: word.word,
+        variant: 'error',
+        title: 'Không thể cập nhật từ vựng',
+        description: err instanceof Error ? err.message : 'Đã xảy ra lỗi.',
       });
-    } else {
-      await createProgress({
-        id: word.id,
-        wordId: word.id,
-        state: 'new',
-        favorite: true,
-        reviewCount: 0,
-        lastReviewedIso: now,
-      });
-      showToast({ variant: 'success', title: 'Đã thêm vào yêu thích', description: word.word });
+      return;
     }
     pushAuditLog({
-      actor: user.name,
+      actor: user?.name ?? 'Người dùng',
       actorRole: 'STUDENT',
       action: 'update',
       entity: 'Vocabulary word',
@@ -104,24 +127,33 @@ export function VocabularySetDetailPage() {
   const markMastered = async (word: VocabWord) => {
     const existing = progressMap[word.id];
     const now = new Date().toISOString();
-    if (existing) {
-      await updateProgress(existing.id, {
-        state: 'mastered',
-        reviewCount: existing.reviewCount + 1,
-        lastReviewedIso: now,
+    try {
+      if (existing) {
+        await updateProgress(existing.id, {
+          state: 'mastered',
+          reviewCount: existing.reviewCount + 1,
+          lastReviewedIso: now,
+        });
+      } else {
+        await createProgress({
+          id: word.id,
+          wordId: word.id,
+          state: 'mastered',
+          favorite: false,
+          reviewCount: 1,
+          lastReviewedIso: now,
+        });
+      }
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Không thể cập nhật tiến độ từ vựng',
+        description: err instanceof Error ? err.message : 'Đã xảy ra lỗi.',
       });
-    } else {
-      await createProgress({
-        id: word.id,
-        wordId: word.id,
-        state: 'mastered',
-        favorite: false,
-        reviewCount: 1,
-        lastReviewedIso: now,
-      });
+      return;
     }
     pushAuditLog({
-      actor: user.name,
+      actor: user?.name ?? 'Người dùng',
       actorRole: 'STUDENT',
       action: 'update',
       entity: 'Vocabulary word',
@@ -145,14 +177,14 @@ export function VocabularySetDetailPage() {
     );
   }
 
-  if (setsError) {
+  if (loadError) {
     return (
       <div className="space-y-6 animate-fade-in">
         <PageHeader title="Chi tiết bộ từ vựng" />
         <ErrorState
           title="Không thể tải bộ từ vựng"
-          description={setsError}
-          onRetry={() => void reloadSets()}
+          description={loadError}
+          onRetry={handleRetry}
         />
       </div>
     );

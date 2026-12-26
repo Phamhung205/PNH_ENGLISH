@@ -25,8 +25,13 @@ function levelVariant(level: EnglishLevel): 'primary' | 'cyan' | 'default' {
 
 export function VocabularySetsPage() {
   const navigate = useNavigate();
-  const { items: sets, isLoading, error, reload } = useCollection(vocabSetRepository);
-  const { items: progress } = useCollection(vocabProgressRepository);
+  const { items: sets, isLoading, error: setsError, reload: reloadSets } = useCollection(vocabSetRepository);
+  const { items: progress, error: progressError, reload: reloadProgress } = useCollection(vocabProgressRepository);
+  const error = setsError ?? progressError;
+  const reload = async () => {
+    await reloadSets();
+    await reloadProgress();
+  };
   const [query, setQuery] = useState('');
   const [level, setLevel] = useState<'all' | EnglishLevel>('all');
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CollectionRepository } from '@/repositories/mockStore';
+import type { CollectionRepository } from '@/repositories/apiRepository';
 
 export interface UseCollectionResult<T extends { id: string }> {
   items: T[];
@@ -20,8 +20,8 @@ interface UseCollectionOptions<T> {
 
 /**
  * Reads a repository collection into React state and exposes CRUD helpers that
- * persist through localStorage. Mirrors a real async API so pages can be wired
- * to a backend later with minimal changes.
+ * persist through the backend API. Surfaces loading/error/empty states so pages
+ * can distinguish "no data" from "server unreachable".
  */
 export function useCollection<T extends { id: string }>(
   repository: CollectionRepository<T>,
@@ -76,7 +76,7 @@ export function useCollection<T extends { id: string }>(
   );
 
   const reset = useCallback(async () => {
-    repository.reset();
+    await repository.reset();
     await reload();
   }, [repository, reload]);
 

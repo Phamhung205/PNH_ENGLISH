@@ -178,12 +178,14 @@ export function AdminDashboardPage() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title={`Xin chào, ${user.name}`}
+        title={`Xin chào, ${user?.name ?? 'Quản trị viên'}`}
         description="Tổng quan toàn hệ thống ENGLISH HUB — người dùng, học liệu, hoạt động chấm chữa và truy vết quản trị."
         badge={
-          <Badge variant={ROLE_META[role].badgeVariant} dot>
-            {ROLE_META[role].label}
-          </Badge>
+          role ? (
+            <Badge variant={ROLE_META[role].badgeVariant} dot>
+              {ROLE_META[role].label}
+            </Badge>
+          ) : undefined
         }
         actions={
           <Link
@@ -209,7 +211,6 @@ export function AdminDashboardPage() {
         <ErrorState
           title="Không thể tải dữ liệu tổng quan"
           description={error}
-          errorCode="MOCK_SERVICE_ERROR"
           onRetry={reloadAll}
         />
       ) : (

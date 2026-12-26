@@ -19,6 +19,7 @@ import {
 import type { BadgeVariant, TableColumn } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
 import { useCollection } from '@/hooks/useCollection';
+import { useAuth } from '@/contexts/AuthContext';
 import { pushAuditLog, questionRepository } from '@/repositories';
 import {
   DIFFICULTY_LABELS,
@@ -26,7 +27,6 @@ import {
 } from '@/types';
 import type { Difficulty, Question, QuestionStatus } from '@/types';
 
-const TEACHER_NAME = 'ThS. Trần Hoàng Nam';
 const PAGE_SIZE = 8;
 
 const STATUS_VARIANTS: Record<QuestionStatus, BadgeVariant> = {
@@ -55,6 +55,9 @@ function formatDate(iso: string): string {
 export function QuestionBankPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user, role } = useAuth();
+  const teacherName = user?.name ?? 'Người dùng';
+  const actorRoleLabel = role === 'ADMIN' ? 'Quản trị viên' : 'Giảng viên';
   const { items, isLoading, error, reload, update } = useCollection(questionRepository);
 
   const [statusTab, setStatusTab] = useState<QuestionStatus | 'all'>('all');
@@ -109,14 +112,14 @@ export function QuestionBankPage() {
             version: question.version,
             status: 'Pending',
             updatedAt: new Date().toISOString(),
-            updatedBy: TEACHER_NAME,
+            updatedBy: teacherName,
             note: 'Gửi duyệt',
           },
         ],
       });
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'update',
         entity: 'Câu hỏi',
         entityId: question.id,
@@ -134,8 +137,8 @@ export function QuestionBankPage() {
     try {
       await update(deleteTarget.id, { deleted: true, updatedAt: new Date().toISOString() });
       pushAuditLog({
-        actor: TEACHER_NAME,
-        actorRole: 'Giảng viên',
+        actor: teacherName,
+        actorRole: actorRoleLabel,
         action: 'delete',
         entity: 'Câu hỏi',
         entityId: deleteTarget.id,
@@ -362,7 +365,7 @@ export function QuestionBankPage() {
         title="Xóa câu hỏi?"
         description={
           deleteTarget
-            ? `Câu hỏi ${deleteTarget.id} sẽ được chuyển vào trạng thái đã xóa. Bạn có thể khôi phục từ dữ liệu mẫu.`
+            ? `Câu hỏi ${deleteTarget.id} sẽ được chuyển vào trạng thái đã xóa.`
             : ''
         }
         confirmLabel="Xóa"

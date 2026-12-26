@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import {
   Lock,
   MoreVertical,
@@ -87,6 +87,9 @@ function formatDate(iso: string): string {
 
 export function UserManagementPage() {
   const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { showToast } = useToast();
   const { items, isLoading, error, reload, create, update, remove } =
     useCollection(userRepository);
@@ -173,8 +176,8 @@ export function UserManagementPage() {
           status: form.status,
         });
         pushAuditLog({
-          actor: currentAdmin.name,
-          actorRole,
+          actor: actorName,
+          actorRole: actorRoleLabel,
           action: roleChanged ? 'role_change' : 'update',
           entity: 'Người dùng',
           entityId: editing.id,
@@ -204,8 +207,8 @@ export function UserManagementPage() {
         };
         await create(newUser);
         pushAuditLog({
-          actor: currentAdmin.name,
-          actorRole,
+          actor: actorName,
+          actorRole: actorRoleLabel,
           action: 'create',
           entity: 'Người dùng',
           entityId: newUser.id,
@@ -227,8 +230,8 @@ export function UserManagementPage() {
     const locked = target.status === 'active';
     await update(target.id, { status: locked ? 'locked' : 'active' });
     pushAuditLog({
-      actor: currentAdmin.name,
-      actorRole,
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: locked ? 'lock' : 'unlock',
       entity: 'Người dùng',
       entityId: target.id,
@@ -246,8 +249,8 @@ export function UserManagementPage() {
     const target = deleteTarget;
     await remove(target.id);
     pushAuditLog({
-      actor: currentAdmin.name,
-      actorRole,
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'delete',
       entity: 'Người dùng',
       entityId: target.id,
@@ -532,7 +535,7 @@ export function UserManagementPage() {
         title="Xóa tài khoản"
         description={
           deleteTarget
-            ? `Tài khoản "${deleteTarget.name}" sẽ bị xóa khỏi hệ thống. Hành động này không thể hoàn tác trong phiên demo.`
+            ? `Tài khoản "${deleteTarget.name}" sẽ bị xóa khỏi hệ thống. Hành động này không thể hoàn tác.`
             : ''
         }
         confirmLabel="Xóa"

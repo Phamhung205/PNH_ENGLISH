@@ -13,11 +13,10 @@ import {
   Tabs,
 } from '@/components/ui';
 import type { TableColumn } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { attemptRepository } from '@/repositories';
 import type { AssessmentAttempt } from '@/types';
-
-const CURRENT_STUDENT_ID = 'stu-01';
 
 const STATUS_LABELS: Record<AssessmentAttempt['status'], string> = {
   in_progress: 'Đang làm',
@@ -48,6 +47,8 @@ type HistoryTab = 'all' | 'passed' | 'failed';
 
 export function QuizHistoryPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const studentId = user?.id ?? '';
   const { items, isLoading, error, reload } = useCollection(attemptRepository);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<HistoryTab>('all');
@@ -55,13 +56,13 @@ export function QuizHistoryPage() {
   const mine = useMemo(
     () =>
       items
-        .filter((attempt) => attempt.kind === 'quiz' && attempt.studentId === CURRENT_STUDENT_ID)
+        .filter((attempt) => attempt.kind === 'quiz' && attempt.studentId === studentId)
         .sort((a, b) => {
           const left = new Date(b.submittedAt ?? b.startedAt).getTime();
           const right = new Date(a.submittedAt ?? a.startedAt).getTime();
           return left - right;
         }),
-    [items]
+    [items, studentId]
   );
 
   const stats = useMemo(() => {

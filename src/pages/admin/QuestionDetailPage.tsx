@@ -26,6 +26,7 @@ import {
   Skeleton,
 } from '@/components/ui';
 import type { BadgeVariant } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { useToast } from '@/hooks/useToast';
 import {
@@ -41,9 +42,6 @@ import {
   type Difficulty,
   type QuestionStatus,
 } from '@/types';
-
-const ADMIN_ID = 'adm-01';
-const ADMIN_NAME = 'Lê Thảo Vy';
 
 const STATUS_META: Record<QuestionStatus, { label: string; variant: BadgeVariant }> = {
   Draft: { label: 'Bản nháp', variant: 'default' },
@@ -69,6 +67,11 @@ export function QuestionDetailPage() {
   const { questionId } = useParams<{ questionId: string }>();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorId = currentAdmin?.id ?? '';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
   const { items, isLoading, error, reload, update } = useCollection(questionRepository);
   const { items: books } = useCollection(bookRepository);
   const { items: units } = useCollection(unitRepository);
@@ -132,14 +135,14 @@ export function QuestionDetailPage() {
           version: nextVersion,
           status: question.status,
           updatedAt: now,
-          updatedBy: ADMIN_NAME,
+          updatedBy: actorName,
           note: 'Chỉnh sửa nội dung câu hỏi',
         },
       ],
     });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'Câu hỏi',
       entityId: question.id,
@@ -161,8 +164,8 @@ export function QuestionDetailPage() {
     const nextVersion = question.version + 1;
     await update(question.id, {
       status: decision,
-      reviewerId: ADMIN_ID,
-      reviewerName: ADMIN_NAME,
+      reviewerId: actorId,
+      reviewerName: actorName,
       reviewReason: reason,
       reviewedAt: now,
       updatedAt: now,
@@ -173,7 +176,7 @@ export function QuestionDetailPage() {
           version: nextVersion,
           status: decision,
           updatedAt: now,
-          updatedBy: ADMIN_NAME,
+          updatedBy: actorName,
           note: reviewMode === 'approve' ? 'Duyệt đưa vào ngân hàng câu hỏi' : 'Từ chối câu hỏi',
         },
       ],
@@ -181,8 +184,8 @@ export function QuestionDetailPage() {
         ...question.reviewHistory,
         {
           id: uid('rev'),
-          reviewerId: ADMIN_ID,
-          reviewerName: ADMIN_NAME,
+          reviewerId: actorId,
+          reviewerName: actorName,
           decision: reviewMode === 'approve' ? 'Approved' : 'Rejected',
           reason,
           reviewedAt: now,
@@ -190,8 +193,8 @@ export function QuestionDetailPage() {
       ],
     });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: reviewMode === 'approve' ? 'approve' : 'reject',
       entity: 'Câu hỏi',
       entityId: question.id,
@@ -212,8 +215,8 @@ export function QuestionDetailPage() {
     if (!question) return;
     await update(question.id, { status: 'Archived', updatedAt: new Date().toISOString() });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'update',
       entity: 'Câu hỏi',
       entityId: question.id,
@@ -226,8 +229,8 @@ export function QuestionDetailPage() {
     if (!question) return;
     await update(question.id, { deleted: true });
     pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
+      actor: actorName,
+      actorRole: actorRoleLabel,
       action: 'delete',
       entity: 'Câu hỏi',
       entityId: question.id,

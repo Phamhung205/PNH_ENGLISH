@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Info, Medal, Trophy } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/common';
 import {
@@ -8,16 +8,19 @@ import {
   CardContent,
   CardHeader,
   EmptyState,
+  ErrorState,
   Select,
   Table,
+  TableSkeleton,
   Tabs,
 } from '@/components/ui';
 import type { TableColumn } from '@/components/ui';
 import { useCollection } from '@/hooks/useCollection';
-import { MOCK_LEADERBOARD_SNAPSHOTS } from '@/mock/learning';
+import { describeApiError } from '@/services/apiClient';
+import { leaderboardService } from '@/services/leaderboardService';
 import { classRepository } from '@/repositories';
 import { calculateWeeklyScore } from '@/types';
-import type { LeaderboardEntry } from '@/types';
+import type { LeaderboardEntry, LeaderboardSnapshot } from '@/types';
 import { cn } from '@/utils/cn';
 
 const RANK_STYLES: Record<number, string> = {
@@ -53,10 +56,32 @@ export function TeacherLeaderboardPage() {
     [classes.items, classId]
   );
 
-  const snapshots = useMemo(
-    () => MOCK_LEADERBOARD_SNAPSHOTS.filter((item) => item.classId === classId),
-    [classId]
-  );
+  const [snapshots, setSnapshots] = useState<LeaderboardSnapshot[]>([]);
+  const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+  const [snapshotsError, setSnapshotsError] = useState<string | null>(null);
+
+  const loadSnapshots = useCallback(async () => {
+    if (!classId) {
+      setSnapshots([]);
+      setSnapshotsLoading(false);
+      setSnapshotsError(null);
+      return;
+    }
+    setSnapshotsLoading(true);
+    setSnapshotsError(null);
+    try {
+      setSnapshots(await leaderboardService.listSnapshots(classId));
+    } catch (err) {
+      setSnapshotsError(describeApiError(err));
+      setSnapshots([]);
+    } finally {
+      setSnapshotsLoading(false);
+    }
+  }, [classId]);
+
+  useEffect(() => {
+    void loadSnapshots();
+  }, [loadSnapshots]);
 
   const currentSnapshot = useMemo(
     () => snapshots.find((item) => item.id.endsWith('-w0')) ?? snapshots[0] ?? null,
@@ -162,7 +187,16 @@ export function TeacherLeaderboardPage() {
         />
       </div>
 
-      {!activeClass ? (
+      {classes.isLoading ? (
+        <TableSkeleton rows={5} />
+      ) : classes.error ? (
+        <ErrorState
+          title="Không thể tải danh sách lớp"
+          description={classes.error}
+          errorCode="LEADERBOARD_CLASSES_ERROR"
+          onRetry={() => void classes.reload()}
+        />
+      ) : !activeClass ? (
         <EmptyState
           icon={<Trophy className="h-6 w-6" />}
           title="Chưa có lớp để xem xếp hạng"
@@ -183,7 +217,16 @@ export function TeacherLeaderboardPage() {
               />
             )}
 
-            {activeSnapshot && activeSnapshot.entries.length > 0 ? (
+            {snapshotsLoading ? (
+              <TableSkeleton rows={5} />
+            ) : snapshotsError ? (
+              <ErrorState
+                title="Không thể tải bảng xếp hạng"
+                description={snapshotsError}
+                errorCode="LEADERBOARD_SNAPSHOTS_ERROR"
+                onRetry={() => void loadSnapshots()}
+              />
+            ) : activeSnapshot && activeSnapshot.entries.length > 0 ? (
               <Table
                 columns={columns}
                 data={activeSnapshot.entries}

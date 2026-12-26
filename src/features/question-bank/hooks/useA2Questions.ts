@@ -50,13 +50,15 @@ export function useA2Questions() {
   const { items, isLoading, error, reload, setItems, create, update, remove, reset } =
     collection;
   const { user, role } = useAuth();
+  const actorName = user?.name ?? 'Người dùng';
+  const actorId = user?.id ?? '';
 
   const actorRoleLabel = role === 'ADMIN' ? 'Quản trị viên' : 'Giảng viên';
 
   const log = useCallback(
     (action: AuditAction, entityId: string, summary: string) => {
       pushAuditLog({
-        actor: user.name,
+        actor: actorName,
         actorRole: actorRoleLabel,
         action,
         entity: 'Câu hỏi A2 Key',
@@ -64,7 +66,7 @@ export function useA2Questions() {
         summary,
       });
     },
-    [user.name, actorRoleLabel]
+    [actorName, actorRoleLabel]
   );
 
   const stats = useMemo(() => computeStats(items), [items]);
@@ -111,8 +113,8 @@ export function useA2Questions() {
       if (status === 'Approved' || status === 'Rejected') {
         const record: A2ReviewRecord = {
           id: uid('rev'),
-          reviewerId: user.id,
-          reviewerName: user.name,
+          reviewerId: actorId,
+          reviewerName: actorName,
           decision: status,
           reason,
           reviewedAt: now,
@@ -126,7 +128,7 @@ export function useA2Questions() {
         `Chuyển trạng thái ${id} → ${status}`
       );
     },
-    [items, update, log, user.id, user.name]
+    [items, update, log, actorId, actorName]
   );
 
   const setStatusForMany = useCallback(
@@ -143,14 +145,14 @@ export function useA2Questions() {
       const source = items.find((item) => item.id === id);
       if (!source) return undefined;
       const clone = buildDuplicate(source, items, {
-        createdBy: user.id,
-        createdByName: user.name,
+        createdBy: actorId,
+        createdByName: actorName,
       });
       const created = await create(clone);
       log('create', created.id, `Nhân bản câu hỏi ${source.id} → ${created.id}`);
       return created;
     },
-    [items, create, log, user.id, user.name]
+    [items, create, log, actorId, actorName]
   );
 
   return {
@@ -167,8 +169,8 @@ export function useA2Questions() {
     changeStatus,
     setStatusForMany,
     duplicateOne,
-    actorName: user.name,
-    actorId: user.id,
+    actorName,
+    actorId,
     role,
   };
 }

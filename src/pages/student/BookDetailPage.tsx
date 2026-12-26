@@ -1,16 +1,15 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, BookOpen, CheckCircle2, ChevronRight } from 'lucide-react';
 import { PageHeader, SectionHeader, StatTile } from '@/components/common';
 import { Badge, Button, Breadcrumb, Card, CardSkeleton, EmptyState, ErrorState } from '@/components/ui';
 import { useCollection } from '@/hooks/useCollection';
 import { bookRepository, chapterRepository, unitRepository } from '@/repositories';
-import { readValue } from '@/repositories/mockStore';
+import { learningProgressService } from '@/services/progressService';
+import { describeApiError } from '@/services/apiClient';
 import { DIFFICULTY_LABELS } from '@/types';
-import type { Difficulty } from '@/types';
+import type { BookLearningState, Difficulty } from '@/types';
 import { cn } from '@/utils/cn';
-
-const UNIT_PROGRESS_KEY = 'student_unit_progress';
 
 function difficultyVariant(difficulty: Difficulty): 'success' | 'warning' | 'danger' {
   if (difficulty === 'Easy') return 'success';
@@ -24,13 +23,48 @@ export function BookDetailPage() {
   const chapters = useCollection(chapterRepository);
   const units = useCollection(unitRepository);
 
-  const isLoading = books.isLoading || chapters.isLoading || units.isLoading;
-  const error = books.error ?? chapters.error ?? units.error;
+  const [bookState, setBookState] = useState<BookLearningState | null>(null);
+  const [stateLoading, setStateLoading] = useState(true);
+  const [stateError, setStateError] = useState<string | null>(null);
+  const [stateReloadKey, setStateReloadKey] = useState(0);
+
+  useEffect(() => {
+    if (!bookId) {
+      setBookState(null);
+      setStateLoading(false);
+      return;
+    }
+    let alive = true;
+    setStateLoading(true);
+    setStateError(null);
+    learningProgressService
+      .getBookState(bookId)
+      .then((result) => {
+        if (!alive) return;
+        setBookState(result);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        setBookState(null);
+        setStateError(describeApiError(err));
+      })
+      .finally(() => {
+        if (alive) setStateLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [bookId, stateReloadKey]);
+
+  const isLoading =
+    books.isLoading || chapters.isLoading || units.isLoading || stateLoading;
+  const error = books.error ?? chapters.error ?? units.error ?? stateError;
 
   const handleRetry = () => {
     void books.reload();
     void chapters.reload();
     void units.reload();
+    setStateReloadKey((key) => key + 1);
   };
 
   const book = useMemo(
@@ -54,7 +88,10 @@ export function BookDetailPage() {
     [units.items, bookId]
   );
 
-  const completedUnitIds = useMemo(() => readValue<string[]>(UNIT_PROGRESS_KEY, []), []);
+  const completedUnitIds = useMemo(
+    () => bookState?.completedUnitIds ?? [],
+    [bookState]
+  );
 
   const progress = useMemo(() => {
     if (bookUnits.length === 0) return 0;

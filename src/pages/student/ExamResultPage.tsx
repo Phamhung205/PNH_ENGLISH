@@ -22,13 +22,12 @@ import {
   EmptyState,
   ErrorState,
 } from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCollection } from '@/hooks/useCollection';
 import { attemptRepository, examRepository, questionRepository } from '@/repositories';
 import { getExamPhase, QUESTION_TYPE_LABELS } from '@/types';
 import type { AssessmentAttempt, AttemptAnswer, Question } from '@/types';
 import { cn } from '@/utils/cn';
-
-const CURRENT_STUDENT_ID = 'stu-01';
 
 function formatDateTime(iso?: string): string {
   if (!iso) return '—';
@@ -78,6 +77,8 @@ const STATUS_LABELS: Record<AssessmentAttempt['status'], string> = {
 export function ExamResultPage() {
   const { examId, attemptId } = useParams<{ examId: string; attemptId: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const studentId = user?.id ?? '';
 
   const attempts = useCollection(attemptRepository);
   const exams = useCollection(examRepository);
@@ -119,9 +120,9 @@ export function ExamResultPage() {
   const usedAttempts = useMemo(
     () =>
       attempts.items.filter(
-        (item) => item.kind === 'exam' && item.refId === examId && item.studentId === CURRENT_STUDENT_ID
+        (item) => item.kind === 'exam' && item.refId === examId && item.studentId === studentId
       ).length,
-    [attempts.items, examId]
+    [attempts.items, examId, studentId]
   );
 
   const phase = exam ? getExamPhase(exam) : 'closed';

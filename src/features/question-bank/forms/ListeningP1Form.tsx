@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button, Input, RichTextEditor, Select } from '@/components/ui';
 import { cn } from '@/utils/cn';
-import { uid } from '@/repositories/mockStore';
+import { uid } from '@/utils/id';
 import { ABC_LABELS, SCRIPT_POLICIES } from '../constants';
 import type {
   A2ListeningP1,

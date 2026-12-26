@@ -25,7 +25,7 @@ export function QuestionBankDetailPage() {
   const { questionId } = useParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { questions, isLoading, changeStatus, duplicateOne, deleteQuestions, role } =
+  const { questions, isLoading, error, reload, changeStatus, duplicateOne, deleteQuestions, role } =
     useA2Questions();
   const { items: tests } = useA2Tests();
 
@@ -44,6 +44,17 @@ export function QuestionBankDetailPage() {
     return (
       <div className="rounded-xl border border-slate-200/90 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-surface-darkcard dark:text-slate-400">
         Đang tải câu hỏi…
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Không thể tải câu hỏi" description={error} />
+        <Button variant="outline" onClick={() => void reload()}>
+          Thử lại
+        </Button>
       </div>
     );
   }

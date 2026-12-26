@@ -24,7 +24,6 @@ import {
 import { getExamPhase } from '@/types';
 import type { AssignmentStatus, AssignmentType } from '@/types';
 
-const CURRENT_STUDENT_ID = 'stu-01';
 const DUE_SOON_DAYS = 3;
 
 interface AssignmentItem {
@@ -73,8 +72,15 @@ function formatDue(iso?: string): string {
 
 export function AssignmentsPage() {
   const navigate = useNavigate();
-  const { activeClass } = useAuth();
+  const {
+    user,
+    activeClass,
+    classesStatus,
+    classesError,
+    reloadClasses,
+  } = useAuth();
   const [tab, setTab] = useState<'all' | AssignmentType>('all');
+  const studentId = user?.id ?? '';
 
   const {
     items: tasks,
@@ -82,22 +88,45 @@ export function AssignmentsPage() {
     error: tasksError,
     reload: reloadTasks,
   } = useCollection(writingTaskRepository);
-  const { items: quizzes, isLoading: quizzesLoading } = useCollection(quizRepository);
-  const { items: exams, isLoading: examsLoading } = useCollection(examRepository);
-  const { items: essays, isLoading: essaysLoading } = useCollection(essayRepository);
-  const { items: attempts, isLoading: attemptsLoading } = useCollection(attemptRepository);
+  const {
+    items: quizzes,
+    isLoading: quizzesLoading,
+    error: quizzesError,
+    reload: quizzesReload,
+  } = useCollection(quizRepository);
+  const {
+    items: exams,
+    isLoading: examsLoading,
+    error: examsError,
+    reload: examsReload,
+  } = useCollection(examRepository);
+  const {
+    items: essays,
+    isLoading: essaysLoading,
+    error: essaysError,
+    reload: essaysReload,
+  } = useCollection(essayRepository);
+  const {
+    items: attempts,
+    isLoading: attemptsLoading,
+    error: attemptsError,
+    reload: attemptsReload,
+  } = useCollection(attemptRepository);
 
   const isLoading =
     tasksLoading || quizzesLoading || examsLoading || essaysLoading || attemptsLoading;
+  const loadError =
+    tasksError ?? quizzesError ?? examsError ?? essaysError ?? attemptsError;
 
   const items = useMemo<AssignmentItem[]>(() => {
     const result: AssignmentItem[] = [];
+    if (!activeClass) return result;
 
     tasks
       .filter((task) => task.source === 'assignment' && task.classId === activeClass.id)
       .forEach((task) => {
         const essay = essays.find(
-          (item) => item.taskId === task.id && item.studentId === CURRENT_STUDENT_ID
+          (item) => item.taskId === task.id && item.studentId === studentId
         );
         let status: AssignmentStatus = 'not_started';
         if (essay) {
@@ -121,7 +150,7 @@ export function AssignmentsPage() {
       .filter((quiz) => quiz.status === 'published' && quiz.classIds.includes(activeClass.id))
       .forEach((quiz) => {
         const attempt = attempts.find(
-          (item) => item.kind === 'quiz' && item.refId === quiz.id && item.studentId === CURRENT_STUDENT_ID
+          (item) => item.kind === 'quiz' && item.refId === quiz.id && item.studentId === studentId
         );
         let status: AssignmentStatus = 'not_started';
         if (attempt) {
@@ -143,7 +172,7 @@ export function AssignmentsPage() {
       .forEach((exam) => {
         const phase = getExamPhase(exam);
         const attempt = attempts.find(
-          (item) => item.kind === 'exam' && item.refId === exam.id && item.studentId === CURRENT_STUDENT_ID
+          (item) => item.kind === 'exam' && item.refId === exam.id && item.studentId === studentId
         );
         let status: AssignmentStatus = 'not_started';
         if (attempt && attempt.status !== 'in_progress') {
@@ -170,7 +199,7 @@ export function AssignmentsPage() {
       const bTime = b.dueIso ? new Date(b.dueIso).getTime() : Infinity;
       return aTime - bTime;
     });
-  }, [tasks, quizzes, exams, essays, attempts, activeClass.id]);
+  }, [tasks, quizzes, exams, essays, attempts, activeClass, studentId]);
 
   const counts = useMemo(
     () => ({
@@ -244,38 +273,69 @@ export function AssignmentsPage() {
     <div className="space-y-6 animate-fade-in">
       <PageHeader
         title="Assignments"
-        description={`Bài tập được giao cho lớp ${activeClass.code} — Quiz, Writing và Exam kèm hạn nộp.`}
+        description={
+          activeClass
+            ? `Bài tập được giao cho lớp ${activeClass.code} — Quiz, Writing và Exam kèm hạn nộp.`
+            : 'Bài tập được giao cho lớp học của bạn — Quiz, Writing và Exam kèm hạn nộp.'
+        }
         badge={<Badge variant="primary">{counts.all} bài tập</Badge>}
       />
 
-      <Tabs
-        items={[
-          { id: 'all', label: 'Tất cả', badge: counts.all },
-          { id: 'Quiz', label: 'Quiz', badge: counts.Quiz },
-          { id: 'Writing', label: 'Writing', badge: counts.Writing },
-          { id: 'Exam', label: 'Exam', badge: counts.Exam },
-        ]}
-        activeTab={tab}
-        onChange={(id) => setTab(id as 'all' | AssignmentType)}
-        variant="pills"
-      />
-
-      {isLoading ? (
-        <TableSkeleton rows={5} />
-      ) : tasksError ? (
-        <ErrorState
-          title="Không thể tải bài tập"
-          description={tasksError}
-          onRetry={() => void reloadTasks()}
-        />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={<ListChecks className="h-6 w-6" />}
-          title="Chưa có bài tập"
-          description="Lớp hiện tại chưa có bài tập nào ở mục này."
-        />
+      {!activeClass ? (
+        classesStatus === 'error' ? (
+          <ErrorState
+            title="Không thể tải danh sách lớp học"
+            description={classesError ?? 'Không tải được lớp học của bạn.'}
+            errorCode="CLASSES_ERROR"
+            onRetry={() => void reloadClasses()}
+          />
+        ) : classesStatus === 'idle' || classesStatus === 'loading' ? (
+          <TableSkeleton rows={5} />
+        ) : (
+          <EmptyState
+            icon={<ListChecks className="h-6 w-6" />}
+            title="Chưa có lớp học"
+            description="Bạn chưa được xếp vào lớp học nào nên chưa có bài tập được giao."
+          />
+        )
       ) : (
-        <Table columns={columns} data={filtered} rowKey={(row) => row.id} />
+        <>
+          <Tabs
+            items={[
+              { id: 'all', label: 'Tất cả', badge: counts.all },
+              { id: 'Quiz', label: 'Quiz', badge: counts.Quiz },
+              { id: 'Writing', label: 'Writing', badge: counts.Writing },
+              { id: 'Exam', label: 'Exam', badge: counts.Exam },
+            ]}
+            activeTab={tab}
+            onChange={(id) => setTab(id as 'all' | AssignmentType)}
+            variant="pills"
+          />
+
+          {isLoading ? (
+            <TableSkeleton rows={5} />
+          ) : loadError ? (
+            <ErrorState
+              title="Không thể tải bài tập"
+              description={loadError}
+              onRetry={() => {
+                void reloadTasks();
+                void quizzesReload();
+                void examsReload();
+                void essaysReload();
+                void attemptsReload();
+              }}
+            />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              icon={<ListChecks className="h-6 w-6" />}
+              title="Chưa có bài tập"
+              description="Lớp hiện tại chưa có bài tập nào ở mục này."
+            />
+          ) : (
+            <Table columns={columns} data={filtered} rowKey={(row) => row.id} />
+          )}
+        </>
       )}
     </div>
   );

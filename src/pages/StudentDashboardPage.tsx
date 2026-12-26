@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Info, RefreshCw, RotateCcw, Search, X } from 'lucide-react';
+import { BookOpen, RefreshCw, Search, X } from 'lucide-react';
 import {
   AssignmentDetailModal,
   ContinueLearning,
@@ -12,9 +12,9 @@ import {
   WelcomeSection,
 } from '@/components/dashboard';
 import {
-  Badge,
   Button,
   CardSkeleton,
+  EmptyState,
   ErrorState,
   LoadingSkeleton,
   TableSkeleton,
@@ -22,10 +22,33 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useLayout } from '@/contexts/LayoutContext';
 import { useStudentDashboard } from '@/hooks/useStudentDashboard';
-import { MOCK_USERS } from '@/mock/users';
+
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Đang tải Student Dashboard">
+      <LoadingSkeleton variant="rectangular" className="h-44 w-full" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <CardSkeleton />
+        <CardSkeleton />
+        <CardSkeleton />
+        <CardSkeleton />
+      </div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        <div className="space-y-6 xl:col-span-8">
+          <CardSkeleton />
+          <TableSkeleton rows={3} />
+        </div>
+        <div className="space-y-6 xl:col-span-4">
+          <CardSkeleton />
+          <CardSkeleton />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function StudentDashboardPage() {
-  const { user, role, switchRole, activeClass } = useAuth();
+  const { user, activeClass, classesStatus, classesError, reloadClasses } = useAuth();
   const { searchQuery, setSearchQuery } = useLayout();
 
   const {
@@ -36,15 +59,13 @@ export function StudentDashboardPage() {
     reload,
     toggleLesson,
     changeAssignmentStatus,
-    resetDemoData,
-  } = useStudentDashboard(activeClass.id);
+  } = useStudentDashboard(activeClass?.id ?? '');
 
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null);
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(
     null
   );
 
-  const studentProfile = role === 'STUDENT' ? user : MOCK_USERS.STUDENT;
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filteredBooks = useMemo(() => {
@@ -90,166 +111,134 @@ export function StudentDashboardPage() {
     [data, selectedAssignmentId]
   );
 
+  /* ---- Class-level states (no active class assigned) ---- */
+  const classesLoading = classesStatus === 'idle' || classesStatus === 'loading';
+  const showClassStates = !activeClass;
+
   return (
     <div className="space-y-6 animate-fade-in">
-      {role !== 'STUDENT' && (
-        <div className="flex flex-col gap-3 rounded-xl border border-brand-200 bg-brand-50/80 px-4 py-3 text-sm text-brand-900 sm:flex-row sm:items-center sm:justify-between dark:border-brand-800/70 dark:bg-brand-950/50 dark:text-brand-100">
-          <div className="flex items-start gap-2.5">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-600 dark:text-cyanbrand-400" />
-            <p className="text-xs sm:text-sm">
-              Bạn đang xem trước <strong>Student Dashboard</strong> dưới chế độ tài khoản{' '}
-              <strong>{role}</strong>.
-            </p>
-          </div>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => switchRole('STUDENT')}
-            className="shrink-0 self-start sm:self-auto"
-          >
-            Chuyển về vai trò STUDENT
-          </Button>
-        </div>
-      )}
-
-      {/* Global Search Active Banner */}
-      {normalizedQuery && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyanbrand-200 bg-cyanbrand-50/70 px-4 py-2.5 text-xs text-cyanbrand-900 dark:border-cyanbrand-800/60 dark:bg-cyanbrand-950/40 dark:text-cyanbrand-200">
-          <div className="flex items-center gap-2">
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <span>
-              Đang lọc nội dung Dashboard theo từ khóa:{' '}
-              <strong>"{searchQuery.trim()}"</strong>
-            </span>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setSearchQuery('')}
-            leftIcon={<X className="h-3.5 w-3.5" />}
-          >
-            Xóa tìm kiếm
-          </Button>
-        </div>
-      )}
-
-      {/* Loading State */}
-      {isLoading && (
-        <div className="space-y-6" aria-busy="true" aria-label="Đang tải Student Dashboard">
-          <LoadingSkeleton variant="rectangular" className="h-44 w-full" />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <CardSkeleton />
-            <CardSkeleton />
-            <CardSkeleton />
-            <CardSkeleton />
-          </div>
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-            <div className="space-y-6 xl:col-span-8">
-              <CardSkeleton />
-              <TableSkeleton rows={3} />
-            </div>
-            <div className="space-y-6 xl:col-span-4">
-              <CardSkeleton />
-              <CardSkeleton />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Error State */}
-      {!isLoading && error && (
-        <ErrorState
-          title="Không thể tải dữ liệu Student Dashboard"
-          description={error}
-          errorCode="MOCK_SERVICE_ERROR"
-          onRetry={() => void reload()}
-        />
-      )}
-
-      {/* Loaded Content */}
-      {!isLoading && !error && data && (
-        <>
-          {/* A. Welcome Section */}
-          <WelcomeSection
-            user={studentProfile}
-            activeClass={activeClass}
-            streakDays={data.streakDays}
-            dailyGoalPercent={data.dailyGoalPercent}
+      {showClassStates ? (
+        classesLoading ? (
+          <DashboardSkeleton />
+        ) : classesStatus === 'error' ? (
+          <ErrorState
+            title="Không thể tải danh sách lớp học"
+            description={classesError ?? 'Không tải được lớp học của bạn.'}
+            errorCode="CLASSES_ERROR"
+            onRetry={() => void reloadClasses()}
           />
-
-          {/* B. Learning Overview — editorial metrics, not identical cards */}
-          <LearningStats
-            stats={data.stats}
-            currentUserStanding={data.currentUserStanding}
-          />
-
-          {/* C. Learning Journey — full-width, image-led feature */}
-          <ContinueLearning
-            books={filteredBooks}
-            searchActive={Boolean(normalizedQuery)}
-            onClearSearch={() => setSearchQuery('')}
-            onInspectBook={(book) => setSelectedBookId(book.id)}
-          />
-
-          {/* D–F. Asymmetric editorial grid (8 / 4) */}
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-            {/* Primary column (8/12 on xl) */}
-            <div className="space-y-6 xl:col-span-8">
-              <LearningProgressChart progress={data.progress} />
-              <UpcomingAssignments
-                assignments={filteredAssignments}
-                onInspectAssignment={(item) => setSelectedAssignmentId(item.id)}
-              />
-            </div>
-
-            {/* Secondary column (4/12 on xl) */}
-            <div className="space-y-6 xl:col-span-4">
-              <LeaderboardPreview
-                topStudents={data.leaderboardTop5}
-                currentUserStanding={data.currentUserStanding}
-                classCode={activeClass.code}
-              />
-              <RecentActivities activities={filteredActivities} />
-            </div>
-          </div>
-
-          {/* Subtle Frontend Simulation Toolbar */}
-          <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white/80 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-surface-darkcard/80 dark:text-slate-400">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline" size="sm">
-                Frontend Mock Mode
-              </Badge>
-              <span>
-                Mọi thao tác tiến độ bài học và trạng thái bài tập được lưu cục bộ trên trình duyệt.
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void reload()}
-                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-              >
-                Làm mới (Loading)
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void reload({ simulateError: true })}
-                leftIcon={<AlertTriangle className="h-3.5 w-3.5" />}
-              >
-                Thử Error State
-              </Button>
+        ) : (
+          <EmptyState
+            icon={<BookOpen className="h-6 w-6" />}
+            title="Bạn chưa được xếp vào lớp học nào"
+            description="Khi quản trị viên xếp bạn vào một lớp, dữ liệu Dashboard sẽ hiển thị tại đây."
+            action={
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void resetDemoData()}
-                leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                onClick={() => void reloadClasses()}
               >
-                Khôi phục dữ liệu mẫu
+                Tải lại
+              </Button>
+            }
+          />
+        )
+      ) : (
+        <>
+          {/* Global Search Active Banner */}
+          {normalizedQuery && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyanbrand-200 bg-cyanbrand-50/70 px-4 py-2.5 text-xs text-cyanbrand-900 dark:border-cyanbrand-800/60 dark:bg-cyanbrand-950/40 dark:text-cyanbrand-200">
+              <div className="flex items-center gap-2">
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Đang lọc nội dung Dashboard theo từ khóa:{' '}
+                  <strong>"{searchQuery.trim()}"</strong>
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSearchQuery('')}
+                leftIcon={<X className="h-3.5 w-3.5" />}
+              >
+                Xóa tìm kiếm
               </Button>
             </div>
-          </div>
+          )}
+
+          {/* Loading State */}
+          {isLoading && <DashboardSkeleton />}
+
+          {/* Error State */}
+          {!isLoading && error && (
+            <ErrorState
+              title="Không thể tải dữ liệu Student Dashboard"
+              description={error}
+              errorCode="DASHBOARD_ERROR"
+              onRetry={() => void reload()}
+            />
+          )}
+
+          {/* Loaded Content */}
+          {!isLoading && !error && data && user && activeClass && (
+            <>
+              {/* A. Welcome Section */}
+              <WelcomeSection
+                user={user}
+                activeClass={activeClass}
+                streakDays={data.streakDays}
+                dailyGoalPercent={data.dailyGoalPercent}
+              />
+
+              {/* B. Learning Overview — editorial metrics, not identical cards */}
+              <LearningStats
+                stats={data.stats}
+                currentUserStanding={data.currentUserStanding}
+              />
+
+              {/* C. Learning Journey — full-width, image-led feature */}
+              <ContinueLearning
+                books={filteredBooks}
+                searchActive={Boolean(normalizedQuery)}
+                onClearSearch={() => setSearchQuery('')}
+                onInspectBook={(book) => setSelectedBookId(book.id)}
+              />
+
+              {/* D–F. Asymmetric editorial grid (8 / 4) */}
+              <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+                {/* Primary column (8/12 on xl) */}
+                <div className="space-y-6 xl:col-span-8">
+                  <LearningProgressChart progress={data.progress} />
+                  <UpcomingAssignments
+                    assignments={filteredAssignments}
+                    onInspectAssignment={(item) => setSelectedAssignmentId(item.id)}
+                  />
+                </div>
+
+                {/* Secondary column (4/12 on xl) */}
+                <div className="space-y-6 xl:col-span-4">
+                  <LeaderboardPreview
+                    topStudents={data.leaderboardTop5}
+                    currentUserStanding={data.currentUserStanding}
+                    classCode={activeClass.code}
+                  />
+                  <RecentActivities activities={filteredActivities} />
+                </div>
+              </div>
+
+              {/* Refresh action */}
+              <div className="flex justify-end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void reload()}
+                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                >
+                  Làm mới
+                </Button>
+              </div>
+            </>
+          )}
         </>
       )}
 

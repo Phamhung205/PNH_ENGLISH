@@ -21,6 +21,8 @@ import {
   Button,
   ConfirmationDialog,
   Dropdown,
+  EmptyState,
+  ErrorState,
   Pagination,
   SearchInput,
   Select,
@@ -55,6 +57,8 @@ export function QuestionBankListPage() {
   const {
     questions,
     isLoading,
+    error,
+    reload,
     stats,
     deleteQuestions,
     changeStatus,
@@ -588,6 +592,17 @@ export function QuestionBankListPage() {
           <div className="rounded-xl border border-slate-200/90 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-surface-darkcard dark:text-slate-400">
             Đang tải ngân hàng câu hỏi…
           </div>
+        ) : error ? (
+          <ErrorState
+            title="Không thể tải ngân hàng câu hỏi"
+            description={error}
+            onRetry={() => void reload()}
+          />
+        ) : questions.length === 0 ? (
+          <EmptyState
+            title="Chưa có câu hỏi nào"
+            description="Ngân hàng câu hỏi A2 Key hiện chưa có dữ liệu. Hãy tạo câu hỏi mới hoặc liên hệ quản trị viên."
+          />
         ) : (
           <Table
             columns={columns}

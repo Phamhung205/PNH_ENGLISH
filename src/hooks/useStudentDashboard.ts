@@ -10,12 +10,11 @@ export function useStudentDashboard(classId: string) {
   const [isMutating, setIsMutating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadDashboard = useCallback(
-    async (options?: { simulateError?: boolean }) => {
+  const loadDashboard = useCallback(async () => {
       setIsLoading(true);
       setError(null);
       try {
-        const result = await dashboardService.getStudentDashboard(classId, options);
+        const result = await dashboardService.getStudentDashboard(classId);
         setData(result);
       } catch (err) {
         const message =
@@ -77,7 +76,7 @@ export function useStudentDashboard(classId: string) {
         showToast({
           variant: nextStatus === 'completed' ? 'success' : 'info',
           title: label,
-          description: 'Tiến độ đã được lưu cục bộ trên trình duyệt.',
+          description: 'Tiến độ đã được lưu trên máy chủ.',
         });
       } finally {
         setIsMutating(false);
@@ -86,7 +85,7 @@ export function useStudentDashboard(classId: string) {
     [classId, showToast]
   );
 
-  const resetDemoData = useCallback(async () => {
+  const resetDashboard = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
@@ -94,9 +93,13 @@ export function useStudentDashboard(classId: string) {
       setData(fresh);
       showToast({
         variant: 'info',
-        title: 'Đã khôi phục dữ liệu mẫu',
-        description: 'Toàn bộ tiến độ mô phỏng của lớp hiện tại đã về mặc định.',
+        title: 'Đã làm mới Dashboard',
+        description: 'Dữ liệu tiến độ của lớp hiện tại đã được tải lại từ máy chủ.',
       });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Không thể làm mới Dashboard.';
+      setError(message);
     } finally {
       setIsLoading(false);
     }
@@ -110,6 +113,6 @@ export function useStudentDashboard(classId: string) {
     reload: loadDashboard,
     toggleLesson,
     changeAssignmentStatus,
-    resetDemoData,
+    resetDashboard,
   };
 }

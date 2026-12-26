@@ -1,16 +1,22 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { RotateCcw, Save, Sparkles } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/common';
-import { Badge, Button, Card, Input, Select } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  ErrorState,
+  Input,
+  Select,
+  TableSkeleton,
+} from '@/components/ui';
+import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/useToast';
 import { pushAuditLog } from '@/repositories';
-import { readValue, writeValue } from '@/repositories/mockStore';
-import { MOCK_AI_SETTINGS } from '@/mock/system';
+import { describeApiError } from '@/services/apiClient';
+import { settingsService } from '@/services/systemService';
 import { DIFFICULTY_LABELS, type AiSettings, type Difficulty } from '@/types';
 import { cn } from '@/utils/cn';
-
-const ADMIN_NAME = 'Lê Thảo Vy';
-const SETTINGS_KEY = 'admin_ai_settings';
 
 interface ToggleRowProps {
   label: string;
@@ -49,38 +55,83 @@ function ToggleRow({ label, description, checked, onChange }: ToggleRowProps) {
 
 export function AiSettingsPage() {
   const { showToast } = useToast();
-  const [settings, setSettings] = useState<AiSettings>(() => readValue(SETTINGS_KEY, MOCK_AI_SETTINGS));
+  const { user: currentAdmin, role: actorRole } = useAuth();
+  const actorName = currentAdmin?.name ?? 'Quản trị viên';
+  const actorRoleLabel =
+    actorRole === 'ADMIN' ? 'Quản trị viên' : actorRole === 'TEACHER' ? 'Giảng viên' : 'Người dùng';
+
+  const [settings, setSettings] = useState<AiSettings | null>(null);
+  const [originalSettings, setOriginalSettings] = useState<AiSettings | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const fetched = await settingsService.getAi();
+      setSettings(fetched);
+      setOriginalSettings(fetched);
+    } catch (err) {
+      setSettings(null);
+      setOriginalSettings(null);
+      setLoadError(describeApiError(err));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const updateSettings = (updater: (prev: AiSettings) => AiSettings) =>
+    setSettings((prev) => (prev ? updater(prev) : prev));
 
   const updateRubricScore = (key: string, maxScore: number) => {
-    setSettings((prev) => ({
+    updateSettings((prev) => ({
       ...prev,
       rubric: prev.rubric.map((item) => (item.key === key ? { ...item, maxScore } : item)),
     }));
   };
 
   const resetRubricItem = (key: string) => {
-    const original = MOCK_AI_SETTINGS.rubric.find((item) => item.key === key);
+    const original = originalSettings?.rubric.find((item) => item.key === key);
     if (!original) return;
     updateRubricScore(key, original.maxScore);
   };
 
-  const handleSave = () => {
-    writeValue(SETTINGS_KEY, settings);
-    pushAuditLog({
-      actor: ADMIN_NAME,
-      actorRole: 'ADMIN',
-      action: 'update',
-      entity: 'Cấu hình',
-      entityId: 'ai-settings',
-      summary: `Cập nhật cấu hình AI (model ${settings.model}, ngưỡng tin cậy ${settings.confidenceThreshold}%).`,
-    });
-    showToast({ variant: 'success', title: 'Đã lưu cấu hình AI' });
+  const handleSave = async () => {
+    if (!settings) return;
+    const current = settings;
+    setSaving(true);
+    try {
+      const saved = await settingsService.updateAi(current);
+      setSettings(saved);
+      setOriginalSettings(saved);
+      pushAuditLog({
+        actor: actorName,
+        actorRole: actorRoleLabel,
+        action: 'update',
+        entity: 'Cấu hình',
+        entityId: 'ai-settings',
+        summary: `Cập nhật cấu hình AI (model ${current.model}, ngưỡng tin cậy ${current.confidenceThreshold}%).`,
+      });
+      showToast({ variant: 'success', title: 'Đã lưu cấu hình AI' });
+    } catch (err) {
+      showToast({
+        variant: 'error',
+        title: 'Không thể lưu cấu hình AI',
+        description: describeApiError(err),
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleReset = () => {
-    setSettings(MOCK_AI_SETTINGS);
-    writeValue(SETTINGS_KEY, MOCK_AI_SETTINGS);
-    showToast({ variant: 'info', title: 'Đã khôi phục cấu hình mặc định' });
+  const handleReload = () => {
+    void load();
   };
 
   return (
@@ -91,16 +142,34 @@ export function AiSettingsPage() {
         badge={<Badge variant="cyan">Mô phỏng</Badge>}
         actions={
           <>
-            <Button variant="outline" leftIcon={<RotateCcw className="h-4 w-4" />} onClick={handleReset}>
-              Khôi phục mặc định
+            <Button
+              variant="outline"
+              leftIcon={<RotateCcw className="h-4 w-4" />}
+              onClick={handleReload}
+              disabled={isLoading}
+            >
+              Tải lại từ máy chủ
             </Button>
-            <Button leftIcon={<Save className="h-4 w-4" />} onClick={handleSave}>
+            <Button
+              leftIcon={<Save className="h-4 w-4" />}
+              onClick={() => void handleSave()}
+              loading={saving}
+              disabled={!settings}
+            >
               Lưu cấu hình
             </Button>
           </>
         }
       />
 
+      {isLoading ? (
+        <TableSkeleton rows={6} />
+      ) : loadError || !settings ? (
+        <ErrorState
+          description={loadError ?? 'Không thể tải cấu hình AI.'}
+          onRetry={() => void load()}
+        />
+      ) : (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Card padding="lg">
@@ -109,12 +178,12 @@ export function AiSettingsPage() {
               <Input
                 label="Nhà cung cấp (Provider)"
                 value={settings.provider}
-                onChange={(e) => setSettings((prev) => ({ ...prev, provider: e.target.value }))}
+                onChange={(e) => updateSettings((prev) => ({ ...prev, provider: e.target.value }))}
               />
               <Input
                 label="Model"
                 value={settings.model}
-                onChange={(e) => setSettings((prev) => ({ ...prev, model: e.target.value }))}
+                onChange={(e) => updateSettings((prev) => ({ ...prev, model: e.target.value }))}
               />
               <Input
                 label="Số câu hỏi mỗi tài liệu"
@@ -122,13 +191,13 @@ export function AiSettingsPage() {
                 min={1}
                 value={settings.questionCountPerDoc}
                 onChange={(e) =>
-                  setSettings((prev) => ({ ...prev, questionCountPerDoc: Number.parseInt(e.target.value, 10) || 1 }))
+                  updateSettings((prev) => ({ ...prev, questionCountPerDoc: Number.parseInt(e.target.value, 10) || 1 }))
                 }
               />
               <Select
                 label="Độ khó mặc định"
                 value={settings.questionDifficulty}
-                onChange={(e) => setSettings((prev) => ({ ...prev, questionDifficulty: e.target.value }))}
+                onChange={(e) => updateSettings((prev) => ({ ...prev, questionDifficulty: e.target.value }))}
                 options={(Object.keys(DIFFICULTY_LABELS) as Difficulty[]).map((key) => ({
                   value: key,
                   label: DIFFICULTY_LABELS[key],
@@ -153,7 +222,7 @@ export function AiSettingsPage() {
                 max={100}
                 value={settings.confidenceThreshold}
                 onChange={(e) =>
-                  setSettings((prev) => ({ ...prev, confidenceThreshold: Number.parseInt(e.target.value, 10) }))
+                  updateSettings((prev) => ({ ...prev, confidenceThreshold: Number.parseInt(e.target.value, 10) }))
                 }
                 className="w-full accent-brand-600"
               />
@@ -167,7 +236,7 @@ export function AiSettingsPage() {
                 label="Tự động phê duyệt"
                 description="Tự động đưa câu hỏi AI đạt ngưỡng tin cậy vào ngân hàng chính thức."
                 checked={settings.autoApprove}
-                onChange={(value) => setSettings((prev) => ({ ...prev, autoApprove: value }))}
+                onChange={(value) => updateSettings((prev) => ({ ...prev, autoApprove: value }))}
               />
             </div>
           </Card>
@@ -181,7 +250,7 @@ export function AiSettingsPage() {
             />
             <div className="mt-4 space-y-2.5">
               {settings.rubric.map((item) => {
-                const original = MOCK_AI_SETTINGS.rubric.find((r) => r.key === item.key);
+                const original = originalSettings?.rubric.find((r) => r.key === item.key);
                 return (
                   <div
                     key={item.key}
@@ -222,7 +291,7 @@ export function AiSettingsPage() {
                   id="prompt"
                   rows={4}
                   value={settings.promptTemplate}
-                  onChange={(e) => setSettings((prev) => ({ ...prev, promptTemplate: e.target.value }))}
+                  onChange={(e) => updateSettings((prev) => ({ ...prev, promptTemplate: e.target.value }))}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-surface-darkcard dark:text-slate-100"
                 />
               </div>
@@ -234,7 +303,7 @@ export function AiSettingsPage() {
                   id="writing-prompt"
                   rows={4}
                   value={settings.writingPromptTemplate}
-                  onChange={(e) => setSettings((prev) => ({ ...prev, writingPromptTemplate: e.target.value }))}
+                  onChange={(e) => updateSettings((prev) => ({ ...prev, writingPromptTemplate: e.target.value }))}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-surface-darkcard dark:text-slate-100"
                 />
               </div>
@@ -251,7 +320,7 @@ export function AiSettingsPage() {
               <div className="min-w-0">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-100">Tóm tắt cấu hình</p>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  Giai đoạn hiện tại chỉ mô phỏng. Mọi thay đổi được lưu cục bộ và áp dụng cho các tác vụ AI giả lập.
+                  Cấu hình được lưu trên máy chủ và áp dụng cho các tác vụ AI của nền tảng.
                 </p>
               </div>
             </div>
@@ -282,6 +351,7 @@ export function AiSettingsPage() {
           </Card>
         </div>
       </div>
+      )}
     </div>
   );
 }
